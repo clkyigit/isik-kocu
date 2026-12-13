@@ -113,7 +113,7 @@ object Coach {
                 // Aynalanmamış görüntüde sol yarı = kişinin SAĞ yanağı (iki kamerada da)
                 val darkSide = if (f.leftLuma < f.rightLuma) "sağ" else "sol"
                 tips += Tip(
-                    "side",
+                    "side_$darkSide",
                     if (back) "Kişinin yüzünün $darkSide tarafı karanlık — kişiyi ışığa biraz döndür ya da o tarafa beyaz bir yüzey tut"
                     else "Yüzünün $darkSide tarafı karanlık — ışığa biraz dön ya da o tarafa beyaz bir yüzey koy",
                     15
@@ -139,13 +139,13 @@ object Coach {
         val darkest = edge.minBy { it.value }
         val brightest = edge.maxBy { it.value }
         if (brightest.value - darkest.value > 55f) {
-            tips += Tip("uneven", "Işık düzensiz — ${regions[darkest.index]} taraf karanlık", 15)
+            tips += Tip("uneven_${darkest.index}", "Işık düzensiz — ${regions[darkest.index]} taraf karanlık", 15)
         }
 
         // Düzlük: dik (karşıdan) ya da yatay (tepeden) çekim
         if (tilt.fromVertical < 70f) {
             if (abs(tilt.roll) > 3f) {
-                tips += Tip("roll", "Telefonu yana yatırma (${abs(tilt.roll).roundToInt()}°)", 10)
+                tips += Tip("roll", "Telefonu yana yatırma — su terazisini düzle", 10)
             }
         } else if (tilt.fromVertical < 87f) {
             tips += Tip("flat", "Tepeden çekim için telefonu tam yatay tut", 10)
@@ -159,24 +159,41 @@ object Coach {
     }
 }
 
-/** Kareden kareye titreşmesin diye ipuçlarını ve skoru yumuşatır. */
-class TipStabilizer(private val window: Int = 6) {
-    private val history = ArrayDeque<Guidance>()
+/**
+ * Önerilerin kareden kareye zıplamasını engeller:
+ * bir öneri ancak [showAfterMs] boyunca sürerse görünür,
+ * kaybolması için de [hideAfterMs] boyunca hiç görülmemesi gerekir.
+ * Skor da yavaş yumuşatılır ve 5'in katlarına yuvarlanır.
+ */
+class TipStabilizer(
+    private val showAfterMs: Long = 1200,
+    private val hideAfterMs: Long = 2000
+) {
+    private class Track(var tip: Tip, var firstSeen: Long, var lastSeen: Long, var shown: Boolean)
+
+    private val tracks = HashMap<String, Track>()
     private var ema = -1f
 
-    fun push(g: Guidance): Guidance {
-        history.addLast(g)
-        if (history.size > window) history.removeFirst()
-        ema = if (ema < 0f) g.score.toFloat() else ema * 0.7f + g.score * 0.3f
+    fun push(g: Guidance, now: Long = android.os.SystemClock.elapsedRealtime()): Guidance {
+        for (t in g.tips) {
+            val tr = tracks[t.id]
+            when {
+                tr == null -> tracks[t.id] = Track(t, now, now, false)
+                // Kısa bir kesintiden sonra sayaç baştan başlar (görünürlük korunur)
+                now - tr.lastSeen > 500 && !tr.shown -> { tr.tip = t; tr.firstSeen = now; tr.lastSeen = now }
+                else -> { tr.tip = t; tr.lastSeen = now }
+            }
+        }
+        for (tr in tracks.values) {
+            if (!tr.shown && tr.lastSeen == now && now - tr.firstSeen >= showAfterMs) tr.shown = true
+        }
+        tracks.entries.removeAll { now - it.value.lastSeen > hideAfterMs }
 
-        val counts = history.flatMap { it.tips }.groupingBy { it.id }.eachCount()
-        val need = (history.size + 1) / 2
-        val latest = LinkedHashMap<String, Tip>()
-        history.forEach { h -> h.tips.forEach { latest[it.id] = it } }
-        val stable = latest.values
-            .filter { (counts[it.id] ?: 0) >= need }
-            .sortedByDescending { it.weight }
-        return Guidance(ema.roundToInt(), stable)
+        val stable = tracks.values.filter { it.shown }.map { it.tip }
+            .sortedWith(compareByDescending<Tip> { it.weight }.thenBy { it.id })
+
+        ema = if (ema < 0f) g.score.toFloat() else ema * 0.92f + g.score * 0.08f
+        return Guidance(((ema / 5f).roundToInt() * 5).coerceIn(0, 100), stable)
     }
 }
 

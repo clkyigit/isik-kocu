@@ -12,7 +12,7 @@ Tüm analiz cihazda yapılır; uygulamanın internet izni yoktur.
 | Kişi | Arka | Başkasını çekerken: tavsiyeler fotoğrafçıya ("kişiyi ışığa döndür", "telefonu sola çevir") |
 
 Ortak özellikler: üçler kuralı ızgarası, su terazisi çizgisi, 0–100 skor, her şey uygunsa yeşil çerçeve,
-deklanşör ve **Otomatik çek** (koşullar 1,2 sn uygun kalınca çeker). Fotoğraflar `Resimler/IsikKocu` klasörüne kaydedilir.
+deklanşör ve **Otomatik çek** (koşullar 1,2 sn uygun kalınca çeker). Fotoğraflar galerinin ana Kamera klasörüne (DCIM/Camera) kaydedilir.
 
 ## Derleme
 1. Android Studio'da **Open** ile `IsikKocu` klasörünü aç; Gradle senkronizasyonu bağımlılıkları indirir.

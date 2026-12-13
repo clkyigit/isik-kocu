@@ -44,6 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.TabRowDefaults
+import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,6 +80,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
 
+val Gold = Color(0xFFE8B84A)
 private val Green = Color(0xFF34C759)
 private val Amber = Color(0xFFFFB020)
 private val Red = Color(0xFFFF453A)
@@ -107,12 +110,20 @@ fun CoachApp() {
             TabRow(
                 selectedTabIndex = mode.ordinal,
                 containerColor = Color.Black,
-                contentColor = Color.White
+                contentColor = Gold,
+                indicator = { positions ->
+                    TabRowDefaults.SecondaryIndicator(
+                        Modifier.tabIndicatorOffset(positions[mode.ordinal]),
+                        color = Gold
+                    )
+                }
             ) {
                 CoachMode.entries.forEach { m ->
                     Tab(
                         selected = m == mode,
                         onClick = { mode = m },
+                        selectedContentColor = Gold,
+                        unselectedContentColor = Color.White.copy(alpha = 0.6f),
                         text = { Text(m.title, maxLines = 1) }
                     )
                 }
@@ -222,7 +233,7 @@ private fun CoachCamera(mode: CoachMode) {
         takePhoto(context, imageCapture, mirror = mode.frontCamera) { ok ->
             Toast.makeText(
                 context,
-                if (ok) "Kaydedildi: Resimler/IsikKocu" else "Fotoğraf kaydedilemedi",
+                if (ok) "Fotoğraflara kaydedildi" else "Fotoğraf kaydedilemedi",
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -313,7 +324,7 @@ private fun CoachCamera(mode: CoachMode) {
                             .size(68.dp)
                             .clip(CircleShape)
                             .background(Color.White)
-                            .border(4.dp, Color.Gray, CircleShape)
+                            .border(4.dp, Gold, CircleShape)
                             .clickable { capture() }
                     )
                 }
@@ -372,7 +383,7 @@ private fun takePhoto(context: Context, capture: ImageCapture, mirror: Boolean, 
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/IsikKocu")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera") // galerinin ana Kamera klasörü
     }
     val meta = ImageCapture.Metadata().apply { isReversedHorizontal = mirror }
     val options = ImageCapture.OutputFileOptions
