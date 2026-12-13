@@ -41,6 +41,21 @@ internal fun wifiNetwork(): Network? {
     }
 }
 
+/** Wi-Fi alt ağındaki adresler (en fazla /24, telefonun kendi adresi hariç). */
+internal fun subnetHosts(): List<InetAddress> {
+    val ctx = lightsAppContext ?: return emptyList()
+    val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+    val net = wifiNetwork() ?: return emptyList()
+    val la = cm.getLinkProperties(net)?.linkAddresses
+        ?.firstOrNull { it.address is java.net.Inet4Address } ?: return emptyList()
+    val me = la.address.address
+    val base = byteArrayOf(me[0], me[1], me[2], 0)
+    return (1..254).filter { it != (me[3].toInt() and 0xFF) }.map {
+        base[3] = it.toByte()
+        InetAddress.getByAddress(base.copyOf())
+    }
+}
+
 private fun DatagramSocket.onWifi(): DatagramSocket = also { sock ->
     wifiNetwork()?.let { n -> runCatching { n.bindSocket(sock) }.onFailure { Log.w(TAG, "Wi-Fi'a bağlanamadı", it) } }
 }
@@ -93,6 +108,11 @@ object Govee {
                 val msg = """{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}""".toByteArray()
                 val group = InetAddress.getByName(MULTICAST)
                 repeat(3) { sock.send(DatagramPacket(msg, msg.size, group, 4001)) }
+                // Yedek: modem multicast'i iletmiyorsa (2,4/5 GHz ayrımı, AP izolasyonu)
+                // alt ağdaki her adrese doğrudan tarama gönder
+                subnetHosts().forEach { host ->
+                    runCatching { sock.send(DatagramPacket(msg, msg.size, host, 4001)) }
+                }
                 val buf = ByteArray(4096)
                 val end = SystemClock.elapsedRealtime() + 3000
                 while (true) {
