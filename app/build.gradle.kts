@@ -9,7 +9,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.clkyigit.isikkocu"
+        applicationId = "com.clkyigit.guzelfoto"
         minSdk = 29
         targetSdk = 36
         versionCode = 1

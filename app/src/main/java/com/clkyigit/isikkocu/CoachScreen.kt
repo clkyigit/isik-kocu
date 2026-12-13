@@ -149,7 +149,7 @@ private fun PermissionScreen(onRequest: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            "Işık Koçu, ışığı ve açıyı canlı değerlendirmek için kameraya ihtiyaç duyar. " +
+            "GüzelFoto, ışığı ve açıyı canlı değerlendirmek için kameraya ihtiyaç duyar. " +
                 "Görüntüler cihazdan çıkmaz.",
             color = Color.White,
             textAlign = TextAlign.Center
@@ -218,7 +218,7 @@ private fun CoachCamera(mode: CoachMode) {
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
             } catch (e: Exception) {
-                Log.e("IsikKocu", "Kamera bağlanamadı", e)
+                Log.e("GuzelFoto", "Kamera bağlanamadı", e)
             }
         }, mainExecutor)
 
@@ -379,7 +379,7 @@ private fun CoachOverlay(guidance: Guidance, tilt: Tilt) {
 }
 
 private fun takePhoto(context: Context, capture: ImageCapture, mirror: Boolean, onResult: (Boolean) -> Unit) {
-    val name = "IsikKocu_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val name = "GuzelFoto_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")

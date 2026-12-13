@@ -1,4 +1,4 @@
-# Işık Koçu
+# GüzelFoto
 
 Kamera açıkken ışığı ve açıyı canlı değerlendirip tavsiye veren Android uygulaması.
 Tüm analiz cihazda yapılır; uygulamanın internet izni yoktur.
@@ -15,7 +15,7 @@ Ortak özellikler: üçler kuralı ızgarası, su terazisi çizgisi, 0–100 sko
 deklanşör ve **Otomatik çek** (koşullar 1,2 sn uygun kalınca çeker). Fotoğraflar galerinin ana Kamera klasörüne (DCIM/Camera) kaydedilir.
 
 ## Derleme
-1. Android Studio'da **Open** ile `IsikKocu` klasörünü aç; Gradle senkronizasyonu bağımlılıkları indirir.
+1. Android Studio'da **Open** ile `GuzelFoto` klasörünü aç; Gradle senkronizasyonu bağımlılıkları indirir.
 2. Studio sürüm güncellemesi önerirse kabul et.
 3. Uygulama ikonu: `app` > New > Image Asset.
 4. Telefona: Run. Play için: Build > Generate Signed App Bundle (.aab).
