@@ -52,6 +52,13 @@ fun LightsDialog(
     var scannedOnce by remember { mutableStateOf(false) }
     var manualIp by remember { mutableStateOf("") }
 
+    // Govee bulut
+    var cloudKey by remember { mutableStateOf(prefs.goveeKey ?: "") }
+    var cloudList by remember { mutableStateOf<List<GoveeCloudDevice>>(emptyList()) }
+    var cloudSelected by remember { mutableStateOf(prefs.goveeCloud) }
+    var cloudMsg by remember { mutableStateOf<String?>(null) }
+    var cloudBusy by remember { mutableStateOf(false) }
+
     // Hue
     var hueIp by remember { mutableStateOf(prefs.hueIp ?: "") }
     var hueUser by remember { mutableStateOf(prefs.hueUser) }
@@ -130,6 +137,59 @@ fun LightsDialog(
                         )
                         Text(listOf(d.sku, d.ip).filter { it.isNotBlank() }.joinToString(" · "))
                     }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(12.dp))
+
+                // ---- Govee bulut ----
+                Text(stringResource(R.string.cloud_title), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.cloud_hint), fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = cloudKey,
+                    onValueChange = { cloudKey = it.trim() },
+                    label = { Text(stringResource(R.string.cloud_key)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(6.dp))
+                val errFmt = stringResource(R.string.cloud_err, "%s")
+                val noneTxt = stringResource(R.string.cloud_none)
+                OutlinedButton(
+                    enabled = cloudKey.length > 10 && !cloudBusy,
+                    onClick = {
+                        cloudBusy = true
+                        cloudMsg = null
+                        scope.launch {
+                            try {
+                                val list = GoveeCloud.devices(cloudKey)
+                                prefs.goveeKey = cloudKey
+                                cloudList = list
+                                if (list.isEmpty()) cloudMsg = noneTxt
+                            } catch (e: Exception) {
+                                cloudMsg = errFmt.replace("%s", e.message ?: e.javaClass.simpleName)
+                            }
+                            cloudBusy = false
+                        }
+                    }
+                ) { Text(stringResource(R.string.cloud_fetch)) }
+                cloudMsg?.let { Text(it, fontSize = 13.sp) }
+                cloudList.forEach { d ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(
+                            checked = d.key in cloudSelected,
+                            onCheckedChange = { on ->
+                                cloudSelected = if (on) cloudSelected + d.key else cloudSelected - d.key
+                                prefs.goveeCloud = cloudSelected
+                            }
+                        )
+                        Text("${d.name} · ${d.sku}")
+                    }
+                }
+                if (cloudList.isEmpty() && cloudSelected.isNotEmpty()) {
+                    Text(cloudSelected.joinToString { it.substringBefore("|") } + " ✓", fontSize = 13.sp)
                 }
 
                 Spacer(Modifier.height(12.dp))

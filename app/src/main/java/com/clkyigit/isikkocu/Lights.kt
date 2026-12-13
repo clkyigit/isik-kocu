@@ -80,11 +80,20 @@ class LightPrefs(context: Context) {
     var hueLights: Set<String>
         get() = sp.getStringSet("hueLights", emptySet()) ?: emptySet()
         set(v) = sp.edit().putStringSet("hueLights", v).apply()
+    var goveeKey: String?
+        get() = sp.getString("goveeKey", null)
+        set(v) = sp.edit().putString("goveeKey", v).apply()
+    /** "sku|device" biçiminde bulut cihazları */
+    var goveeCloud: Set<String>
+        get() = sp.getStringSet("goveeCloud", emptySet()) ?: emptySet()
+        set(v) = sp.edit().putStringSet("goveeCloud", v).apply()
     var auto: Boolean
         get() = sp.getBoolean("auto", false)
         set(v) = sp.edit().putBoolean("auto", v).apply()
 
-    val hasAny: Boolean get() = goveeIps.isNotEmpty() || (hueUser != null && hueLights.isNotEmpty())
+    val hasAny: Boolean
+        get() = goveeIps.isNotEmpty() || (hueUser != null && hueLights.isNotEmpty()) ||
+            (!goveeKey.isNullOrBlank() && goveeCloud.isNotEmpty())
 }
 
 // ---------------- Govee (LAN API) ----------------
@@ -156,6 +165,81 @@ object Govee {
                 .put("colorTemInKelvin", kelvin.coerceIn(2000, 9000))
         )
     }
+}
+
+// ---------------- Govee bulut API'si (yedek) ----------------
+
+data class GoveeCloudDevice(val sku: String, val device: String, val name: String) {
+    val key: String get() = "$sku|$device"
+}
+
+/** openapi.api.govee.com v1 — LAN'da bulunamayan lambalar için. (Işıklar uygulamasından uyarlandı) */
+object GoveeCloud {
+    private const val BASE = "https://openapi.api.govee.com/router/api/v1"
+
+    class CloudException(message: String) : Exception(message)
+
+    suspend fun devices(apiKey: String): List<GoveeCloudDevice> {
+        val res = request("GET", "/user/devices", apiKey, null)
+        val arr = res.optJSONArray("data") ?: return emptyList()
+        val list = mutableListOf<GoveeCloudDevice>()
+        for (i in 0 until arr.length()) {
+            val d = arr.optJSONObject(i) ?: continue
+            val caps = d.optJSONArray("capabilities") ?: continue
+            val names = (0 until caps.length()).mapNotNull { caps.optJSONObject(it)?.optString("instance") }
+            if ("brightness" !in names) continue
+            val sku = d.optString("sku")
+            val dev = d.optString("device")
+            if (dev.isEmpty()) continue
+            list += GoveeCloudDevice(sku, dev, d.optString("deviceName").ifBlank { "Govee $sku" })
+        }
+        return list
+    }
+
+    suspend fun set(apiKey: String, key: String, brightness: Int, kelvin: Int?) {
+        val (sku, dev) = key.split("|", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+        runCatching {
+            control(apiKey, sku, dev, "devices.capabilities.on_off", "powerSwitch", 1)
+            control(apiKey, sku, dev, "devices.capabilities.range", "brightness", brightness.coerceIn(1, 100))
+            if (kelvin != null) control(apiKey, sku, dev, "devices.capabilities.color_setting", "colorTemperatureK", kelvin)
+        }.onFailure { Log.w(TAG, "Govee bulut hatası", it) }
+    }
+
+    private suspend fun control(apiKey: String, sku: String, dev: String, type: String, instance: String, value: Int) {
+        val capability = JSONObject().put("type", type).put("instance", instance).put("value", value)
+        val body = JSONObject()
+            .put("requestId", java.util.UUID.randomUUID().toString())
+            .put("payload", JSONObject().put("sku", sku).put("device", dev).put("capability", capability))
+        request("POST", "/device/control", apiKey, body)
+    }
+
+    private suspend fun request(method: String, path: String, apiKey: String, body: JSONObject?): JSONObject =
+        withContext(Dispatchers.IO) {
+            val conn = URL(BASE + path).openConnection() as HttpURLConnection
+            conn.requestMethod = method
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Govee-API-Key", apiKey)
+            conn.setRequestProperty("Content-Type", "application/json")
+            try {
+                if (body != null) {
+                    conn.doOutput = true
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                }
+                val code = conn.responseCode
+                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+                val json = runCatching { JSONObject(text) }.getOrElse { JSONObject() }
+                if (code == 401 || code == 403) throw CloudException("API key? ($code)")
+                if (code == 429) throw CloudException("Rate limit (429)")
+                if (code !in 200..299) throw CloudException("HTTP $code")
+                val apiCode = json.optInt("code", 200)
+                if (apiCode != 200) throw CloudException(json.optString("message").ifBlank { "Govee $apiCode" })
+                json
+            } finally {
+                conn.disconnect()
+            }
+        }
 }
 
 // ---------------- Philips Hue (yerel köprü) ----------------
@@ -249,6 +333,8 @@ class AutoLight(private val prefs: LightPrefs) {
     private var kelvin = 5000
     private var last = 0L
     private var sent: Pair<Int, Int>? = null
+    private var cloudSent: Pair<Int, Int>? = null
+    private var cloudLast = 0L
 
     suspend fun step(stats: FrameStats, mode: CoachMode) {
         val now = SystemClock.elapsedRealtime()
@@ -277,5 +363,18 @@ class AutoLight(private val prefs: LightPrefs) {
         val ip = prefs.hueIp
         val user = prefs.hueUser
         if (ip != null && user != null) prefs.hueLights.forEach { Hue.set(ip, user, it, bri, kelvin) }
+
+        // Bulut: istek sınırı nedeniyle en fazla 5 sn'de bir
+        val key = prefs.goveeKey
+        val t = SystemClock.elapsedRealtime()
+        if (!key.isNullOrBlank() && prefs.goveeCloud.isNotEmpty() && (force || t - cloudLast > 5000)) {
+            val prev = cloudSent
+            if (force || prev == null || abs(prev.first - bri) >= 4 || prev.second != kelvin) {
+                cloudLast = t
+                val k = if (force || prev?.second != kelvin) kelvin else null
+                cloudSent = now
+                prefs.goveeCloud.forEach { GoveeCloud.set(key, it, bri, k) }
+            }
+        }
     }
 }

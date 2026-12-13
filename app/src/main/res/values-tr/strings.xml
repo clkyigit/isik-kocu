@@ -109,4 +109,10 @@
     <string name="test">Dene</string>
     <string name="govee_ip">Lamba IP (isteğe bağlı)</string>
     <string name="add">Ekle</string>
+    <string name="cloud_title">Govee bulut (API anahtarı)</string>
+    <string name="cloud_hint">Lamba yerel ağda bulunamıyorsa: Govee Home → Profil → Ayarlar (⚙) → \"Apply for API Key\". Anahtar e-postayla gelir.</string>
+    <string name="cloud_key">Govee API anahtarı</string>
+    <string name="cloud_fetch">Cihazları getir</string>
+    <string name="cloud_err">Bağlanılamadı: %1$s</string>
+    <string name="cloud_none">Bu hesapta lamba yok</string>
 </resources>
