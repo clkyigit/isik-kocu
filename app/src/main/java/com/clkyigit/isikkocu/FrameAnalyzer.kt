@@ -15,7 +15,7 @@ import kotlin.math.min
 data class FaceInfo(
     val cx: Float,
     val cy: Float,
-    val widthFrac: Float,
+    val widthFrac: Float,  // yüz genişliği / görüntünün kısa kenarı
     val pitch: Float,   // + : yüz yukarı bakıyor
     val yaw: Float,
     val roll: Float,
@@ -193,7 +193,7 @@ class LumaSampler(proxy: ImageProxy) {
             face = FaceInfo(
                 cx = (left + right) / 2f / uw,
                 cy = (top + bottom) / 2f / uh,
-                widthFrac = fw.toFloat() / uw,
+                widthFrac = fw.toFloat() / min(uw, uh),
                 pitch = face.headEulerAngleX,
                 yaw = face.headEulerAngleY,
                 roll = face.headEulerAngleZ,

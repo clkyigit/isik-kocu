@@ -4,6 +4,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.view.Surface
+import androidx.core.content.ContextCompat
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
@@ -24,6 +26,8 @@ fun rememberTilt(): State<Tilt> {
         val sensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
         val isGravity = sensor?.type == Sensor.TYPE_GRAVITY
+        // Ekran yatay/ters döndüğünde yerçekimini ekran eksenlerine çevir
+        val rotation = ContextCompat.getDisplayOrDefault(context).rotation
         var gx = 0f; var gy = 9.81f; var gz = 0f
 
         val listener = object : SensorEventListener {
@@ -32,7 +36,13 @@ fun rememberTilt(): State<Tilt> {
                 gx += a * (e.values[0] - gx)
                 gy += a * (e.values[1] - gy)
                 gz += a * (e.values[2] - gz)
-                val roll = Math.toDegrees(atan2(gx.toDouble(), gy.toDouble())).toFloat()
+                val (sx, sy) = when (rotation) {
+                    Surface.ROTATION_90 -> -gy to gx
+                    Surface.ROTATION_180 -> -gx to -gy
+                    Surface.ROTATION_270 -> gy to -gx
+                    else -> gx to gy
+                }
+                val roll = Math.toDegrees(atan2(sx.toDouble(), sy.toDouble())).toFloat()
                 val fromVertical = Math.toDegrees(
                     atan2(gz.toDouble(), sqrt((gx * gx + gy * gy).toDouble()))
                 ).toFloat()
