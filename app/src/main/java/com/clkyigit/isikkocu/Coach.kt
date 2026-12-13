@@ -1,32 +1,60 @@
 package com.clkyigit.isikkocu
 
+import android.content.Context
+import androidx.annotation.StringRes
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class CoachMode(val title: String, val frontCamera: Boolean, val needsFace: Boolean) {
-    PORTRE("Portre", true, true),
-    GORUSME("Görüşme", true, true),
-    URUN("Ürün", false, false),
-    KISI("Kişi", false, true)   // arka kamerayla başkasını çekmek
+enum class CoachMode(
+    @StringRes val title: Int,
+    val frontCamera: Boolean,
+    val needsFace: Boolean,
+    val classify: Boolean = false
+) {
+    PORTRE(R.string.tab_portrait, true, true),
+    GORUSME(R.string.tab_call, true, true),
+    URUN(R.string.tab_product, false, false),
+    KISI(R.string.tab_person, false, true),       // arka kamerayla başkasını çekmek
+    GRUP(R.string.tab_group, false, true, classify = true)
 }
 
 /** roll: telefonun yana yatması (°). fromVertical: 0 = dik, +90 = ekran yukarı yatay. */
 data class Tilt(val roll: Float = 0f, val fromVertical: Float = 0f)
 
-data class Tip(val id: String, val text: String, val weight: Int)
+data class Tip(
+    val id: String,
+    @StringRes val res: Int,
+    val weight: Int,
+    @StringRes val argRes: Int? = null
+)
+
+fun Tip.text(ctx: Context): String =
+    if (argRes != null) ctx.getString(res, ctx.getString(argRes)) else ctx.getString(res)
 
 data class Guidance(val score: Int, val tips: List<Tip>) {
     val ready: Boolean get() = score >= 85 && tips.none { it.weight >= 20 }
 }
 
+/** Yüzün oturması gereken hedef bölge: merkez (0..1) ve yüz genişliği (kısa kenara oranla). */
+data class TargetZone(val cx: Float, val cy: Float, val widthShort: Float)
+
 object Coach {
 
     private val regions = listOf(
-        "sol üst", "üst", "sağ üst",
-        "sol", "orta", "sağ",
-        "sol alt", "alt", "sağ alt"
+        R.string.reg_0, R.string.reg_1, R.string.reg_2,
+        R.string.reg_3, R.string.reg_4, R.string.reg_5,
+        R.string.reg_6, R.string.reg_7, R.string.reg_8
     )
+
+    /** Konum/mesafe önerilerinin id'leri (hedef çerçeve rengi için). */
+    val placementIds = setOf("far", "near", "posL", "posR", "posLow", "posHigh")
+
+    fun target(mode: CoachMode): TargetZone? = when (mode) {
+        CoachMode.PORTRE, CoachMode.KISI -> TargetZone(0.5f, 0.435f, 0.42f)
+        CoachMode.GORUSME -> TargetZone(0.5f, 0.39f, 0.30f)
+        else -> null
+    }
 
     fun evaluate(mode: CoachMode, s: FrameStats, tilt: Tilt): Guidance {
         val tips = mutableListOf<Tip>()
@@ -34,76 +62,64 @@ object Coach {
             CoachMode.PORTRE -> faceRules(s, tilt, tips, video = false, back = false)
             CoachMode.GORUSME -> faceRules(s, tilt, tips, video = true, back = false)
             CoachMode.KISI -> faceRules(s, tilt, tips, video = false, back = true)
+            CoachMode.GRUP -> groupRules(s, tilt, tips)
             CoachMode.URUN -> productRules(s, tilt, tips)
         }
         val score = (100 - tips.sumOf { it.weight }).coerceIn(0, 100)
         return Guidance(score, tips.sortedByDescending { it.weight })
     }
 
+    private fun r(back: Boolean, front: Int, backRes: Int) = if (back) backRes else front
+
     // ---------- Portre, görüntülü görüşme ve arka kamera kişi ----------
 
-    /**
-     * back = false: ön kamera, kullanıcı kendini çekiyor, önizleme ayna gibi.
-     * back = true : arka kamera, kullanıcı başkasını çekiyor; tavsiyeler fotoğrafçıya.
-     */
     private fun faceRules(s: FrameStats, tilt: Tilt, tips: MutableList<Tip>, video: Boolean, back: Boolean) {
         val f = s.face
         if (f == null) {
-            tips += Tip("noface", if (back) "Kişinin yüzünü kadraja al" else "Yüzünü kadraja al", 100)
+            tips += Tip("noface", r(back, R.string.noface, R.string.noface_back), 100)
             return
         }
 
-        // Mesafe
+        // Mesafe (yüz genişliği / görüntünün kısa kenarı)
         val (minW, maxW) = if (video) 0.18f to 0.45f else 0.25f to 0.62f
-        if (f.widthFrac < minW) tips += Tip("far", if (back) "Kişiye biraz yaklaş" else "Biraz yaklaş", 15)
-        else if (f.widthFrac > maxW) tips += Tip("near", if (back) "Kişiden biraz uzaklaş" else "Biraz uzaklaş", 15)
+        if (f.widthFrac < minW) tips += Tip("far", r(back, R.string.far, R.string.far_back), 15)
+        else if (f.widthFrac > maxW) tips += Tip("near", r(back, R.string.near, R.string.near_back), 15)
 
-        // Yatay konum (ekrana göre). Ön kamerada önizleme aynalı, arka kamerada değil.
+        // Yatay konum (ekrana göre). Ön kamerada önizleme aynalı.
         val screenCx = if (back) f.cx else 1f - f.cx
-        if (screenCx < 0.38f) {
-            tips += Tip("posL", if (back) "Kişi solda kaldı — telefonu biraz sola çevir" else "Yüzün solda kaldı — biraz sağa kay", 10)
-        } else if (screenCx > 0.62f) {
-            tips += Tip("posR", if (back) "Kişi sağda kaldı — telefonu biraz sağa çevir" else "Yüzün sağda kaldı — biraz sola kay", 10)
-        }
+        if (screenCx < 0.38f) tips += Tip("posL", r(back, R.string.posL, R.string.posL_back), 10)
+        else if (screenCx > 0.62f) tips += Tip("posR", r(back, R.string.posR, R.string.posR_back), 10)
 
-        // Dikey konum (görüşmede gözler üst üçte bir çizgisine yakın olmalı)
+        // Dikey konum
         val (minY, maxY) = if (video) 0.30f to 0.48f else 0.32f to 0.55f
-        if (f.cy > maxY) {
-            tips += Tip("posLow", if (back) "Kişi kadrajda aşağıda — telefonu hafifçe aşağı eğ" else "Yüzün kadrajda aşağıda — telefonu biraz indir", 10)
-        } else if (f.cy < minY) {
-            tips += Tip("posHigh", if (back) "Kişi kadrajda yukarıda — telefonu hafifçe yukarı eğ" else "Yüzün kadrajda yukarıda — telefonu biraz kaldır", 10)
-        }
+        if (f.cy > maxY) tips += Tip("posLow", r(back, R.string.posLow, R.string.posLow_back), 10)
+        else if (f.cy < minY) tips += Tip("posHigh", r(back, R.string.posHigh, R.string.posHigh_back), 10)
 
-        // Kamera açısı. Ön kamerada alttan çekimde ekran yukarı bakar (+),
-        // arka kamerada kamera yukarı bakarken ekran aşağı döner (-).
+        // Kamera açısı: ön kamerada alttan çekimde ekran yukarı bakar (+), arka kamerada tersi
         val lowAngle = if (back) -tilt.fromVertical else tilt.fromVertical
         val belowLimit = if (video) 15f else 20f
         if (lowAngle > belowLimit) {
-            tips += Tip("below", if (back) "Alttan çekiyorsun — telefonu kişinin göz hizasına kaldır" else "Kamera alttan bakıyor — telefonu göz hizasına kaldır", 20)
+            tips += Tip("below", r(back, R.string.below, R.string.below_back), 20)
         } else if (lowAngle < if (video) -15f else -35f) {
-            tips += Tip("above", if (back) "Çok tepeden — eğil ya da telefonu indir" else "Çok tepeden — telefonu biraz indir", 10)
+            tips += Tip("above", r(back, R.string.above, R.string.above_back), 10)
         }
-        if (video && abs(tilt.fromVertical) in 8f..15f) {
-            tips += Tip("upright", "Telefonu/ekranı biraz daha dik tut", 5)
-        }
+        if (video && abs(tilt.fromVertical) in 8f..15f) tips += Tip("upright", R.string.upright, 5)
 
         // Baş pozisyonu
-        if (f.pitch > 15f) tips += Tip("chinUp", if (back) "Kişi çenesini hafifçe indirsin" else "Çeneni hafifçe indir", 10)
-        else if (f.pitch < -15f) tips += Tip("chinDown", if (back) "Kişi çenesini hafifçe kaldırsın" else "Çeneni hafifçe kaldır", 10)
-        if (abs(f.yaw) > if (video) 20f else 30f) {
-            tips += Tip("yaw", if (back) "Kişi kameraya biraz daha dönsün" else "Kameraya biraz daha dön", 10)
-        }
-        if (abs(f.roll) > 12f) tips += Tip("headRoll", if (back) "Kişi başını dik tutsun" else "Başını dik tut", 5)
-        if (abs(tilt.roll) > 6f) tips += Tip("phoneRoll", "Telefonu yana yatırma", 10)
+        if (f.pitch > 15f) tips += Tip("chinUp", r(back, R.string.chinUp, R.string.chinUp_back), 10)
+        else if (f.pitch < -15f) tips += Tip("chinDown", r(back, R.string.chinDown, R.string.chinDown_back), 10)
+        if (abs(f.yaw) > if (video) 20f else 30f) tips += Tip("yaw", r(back, R.string.yaw, R.string.yaw_back), 10)
+        if (abs(f.roll) > 12f) tips += Tip("headRoll", r(back, R.string.headRoll, R.string.headRoll_back), 5)
+        if (abs(tilt.roll) > 6f) tips += Tip("phoneRoll", R.string.phoneRoll, 10)
 
         // Işık
         when {
-            f.luma < 75f -> tips += Tip("dark", if (back) "Yüz karanlık — kişiyi ışığa yaklaştır ya da pencereye döndür" else "Yüz karanlık — ışığa yaklaş ya da pencereye dön", 25)
-            f.luma < 100f -> tips += Tip("dim", "Yüz biraz loş — ışığı artır", 10)
-            f.luma > 205f -> tips += Tip("bright", if (back) "Yüz çok parlak — kişiyi doğrudan ışıktan biraz uzaklaştır" else "Yüz çok parlak — doğrudan ışıktan biraz uzaklaş", 20)
+            f.luma < 75f -> tips += Tip("dark", r(back, R.string.dark, R.string.dark_back), 25)
+            f.luma < 100f -> tips += Tip("dim", R.string.dim, 10)
+            f.luma > 205f -> tips += Tip("bright", r(back, R.string.bright, R.string.bright_back), 20)
         }
         if (s.backgroundLuma - f.luma > 45f) {
-            tips += Tip("backlit", if (back) "Kişinin arkasında ışık var — ışık kaynağını kendi arkana al" else "Arkadan ışık var — ışık kaynağına doğru dön", 25)
+            tips += Tip("backlit", r(back, R.string.backlit, R.string.backlit_back), 25)
         }
         val hi = max(f.leftLuma, f.rightLuma)
         if (hi > 0f) {
@@ -111,16 +127,43 @@ object Coach {
             val limit = if (video) 0.22f else 0.35f
             if (ratio > limit) {
                 // Aynalanmamış görüntüde sol yarı = kişinin SAĞ yanağı (iki kamerada da)
-                val darkSide = if (f.leftLuma < f.rightLuma) "sağ" else "sol"
-                tips += Tip(
-                    "side_$darkSide",
-                    if (back) "Kişinin yüzünün $darkSide tarafı karanlık — kişiyi ışığa biraz döndür ya da o tarafa beyaz bir yüzey tut"
-                    else "Yüzünün $darkSide tarafı karanlık — ışığa biraz dön ya da o tarafa beyaz bir yüzey koy",
-                    15
-                )
+                val darkSide = if (f.leftLuma < f.rightLuma) R.string.side_right else R.string.side_left
+                tips += Tip("side_$darkSide", r(back, R.string.side, R.string.side_back), 15, darkSide)
             }
         }
-        if (s.highClipPct > 0.08f) tips += Tip("clip", "Bembeyaz yanık bölgeler var — ışığı yumuşat", 10)
+        if (s.highClipPct > 0.08f) tips += Tip("clip", R.string.clip, 10)
+        colorRules(s, tips)
+    }
+
+    // ---------- Grup ----------
+
+    private fun groupRules(s: FrameStats, tilt: Tilt, tips: MutableList<Tip>) {
+        val faces = s.faces
+        if (faces.isEmpty()) {
+            tips += Tip("g_none", R.string.g_none, 100)
+            return
+        }
+        val m = 0.02f
+        if (faces.any { it.left < m || it.right > 1 - m || it.top < m || it.bottom > 1 - m }) {
+            tips += Tip("g_edge", R.string.g_edge, 20)
+        }
+        if (faces.minOf { it.widthFrac } < 0.07f) tips += Tip("far", R.string.far_back, 10)
+        if (faces.any { (it.eyesOpen ?: 1f) < 0.4f }) tips += Tip("g_eyes", R.string.g_eyes, 25)
+        if (faces.any { (it.smile ?: 1f) < 0.3f }) tips += Tip("g_smile", R.string.g_smile, 10)
+
+        val minL = faces.minOf { it.luma }
+        val maxL = faces.maxOf { it.luma }
+        if (minL < 75f) tips += Tip("g_dark", R.string.g_dark, 20)
+        else if (maxL - minL > 60f) tips += Tip("g_uneven", R.string.g_uneven, 15)
+        val avg = faces.map { it.luma }.average().toFloat()
+        if (s.backgroundLuma - avg > 45f) tips += Tip("backlit", R.string.backlit_back, 25)
+
+        val gcx = (faces.minOf { it.left } + faces.maxOf { it.right }) / 2f
+        if (gcx < 0.4f) tips += Tip("g_left", R.string.g_left, 10)
+        else if (gcx > 0.6f) tips += Tip("g_right", R.string.g_right, 10)
+
+        if (-tilt.fromVertical > 20f) tips += Tip("below", R.string.below_back, 15)
+        if (abs(tilt.roll) > 3f) tips += Tip("phoneRoll", R.string.phoneRoll, 10)
         colorRules(s, tips)
     }
 
@@ -128,34 +171,31 @@ object Coach {
 
     private fun productRules(s: FrameStats, tilt: Tilt, tips: MutableList<Tip>) {
         when {
-            s.meanLuma < 90f -> tips += Tip("dark", "Sahne karanlık — ışık ekle", 25)
-            s.meanLuma > 195f -> tips += Tip("bright", "Sahne çok parlak — ışığı azalt", 15)
+            s.meanLuma < 90f -> tips += Tip("dark", R.string.p_dark, 25)
+            s.meanLuma > 195f -> tips += Tip("bright", R.string.p_bright, 15)
         }
-        if (s.highClipPct > 0.05f) tips += Tip("clip", "Yanık bölgeler var — ışığı perde/aydınger ile yumuşat", 15)
-        if (s.lowClipPct > 0.12f) tips += Tip("shadow", "Gölgeler çok koyu — karşı tarafa beyaz karton koy", 10)
+        if (s.highClipPct > 0.05f) tips += Tip("clip", R.string.p_clip, 15)
+        if (s.lowClipPct > 0.12f) tips += Tip("shadow", R.string.p_shadow, 10)
 
-        // Işık dağılımı: ürün genelde ortada, o yüzden kenar hücrelere bakılır
+        // Ürün genelde ortada; ışık dağılımına kenar hücrelerden bakılır
         val edge = s.grid.withIndex().filter { it.index != 4 }
         val darkest = edge.minBy { it.value }
         val brightest = edge.maxBy { it.value }
         if (brightest.value - darkest.value > 55f) {
-            tips += Tip("uneven_${darkest.index}", "Işık düzensiz — ${regions[darkest.index]} taraf karanlık", 15)
+            tips += Tip("uneven_${darkest.index}", R.string.p_uneven, 15, regions[darkest.index])
         }
 
-        // Düzlük: dik (karşıdan) ya da yatay (tepeden) çekim
         if (tilt.fromVertical < 70f) {
-            if (abs(tilt.roll) > 3f) {
-                tips += Tip("roll", "Telefonu yana yatırma — su terazisini düzle", 10)
-            }
+            if (abs(tilt.roll) > 3f) tips += Tip("roll", R.string.p_roll, 10)
         } else if (tilt.fromVertical < 87f) {
-            tips += Tip("flat", "Tepeden çekim için telefonu tam yatay tut", 10)
+            tips += Tip("flat", R.string.p_flat, 10)
         }
         colorRules(s, tips)
     }
 
     private fun colorRules(s: FrameStats, tips: MutableList<Tip>) {
-        if (s.warmth > 15f) tips += Tip("warm", "Işık çok sarı — gün ışığı ya da beyaz ışık dene", 5)
-        else if (s.warmth < -12f) tips += Tip("cold", "Işık çok mavi/soğuk", 5)
+        if (s.warmth > 15f) tips += Tip("warm", R.string.warm, 5)
+        else if (s.warmth < -12f) tips += Tip("cold", R.string.cold, 5)
     }
 }
 
@@ -179,7 +219,6 @@ class TipStabilizer(
             val tr = tracks[t.id]
             when {
                 tr == null -> tracks[t.id] = Track(t, now, now, false)
-                // Kısa bir kesintiden sonra sayaç baştan başlar (görünürlük korunur)
                 now - tr.lastSeen > 500 && !tr.shown -> { tr.tip = t; tr.firstSeen = now; tr.lastSeen = now }
                 else -> { tr.tip = t; tr.lastSeen = now }
             }
@@ -200,7 +239,7 @@ class TipStabilizer(
 data class CheckResult(val score: Int, val tips: List<Tip>)
 
 fun summarize(samples: List<Guidance>): CheckResult {
-    if (samples.isEmpty()) return CheckResult(0, listOf(Tip("none", "Yüz algılanamadı, tekrar dene", 0)))
+    if (samples.isEmpty()) return CheckResult(0, listOf(Tip("none", R.string.check_none, 0)))
     val avg = samples.map { it.score }.average().roundToInt()
     val tips = samples.flatMap { it.tips }
         .groupBy { it.id }

@@ -37,8 +37,8 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
 
-    // Yüz algılama — model uygulamanın içinde, internet gerekmez
-    implementation("com.google.mlkit:face-detection:16.1.7")
+    // Yüz algılama — model Google Play Hizmetleri'nden gelir (uygulama boyutu küçük kalır)
+    implementation("com.google.android.gms:play-services-mlkit-face-detection:17.1.0")
 
     implementation(platform("androidx.compose:compose-bom:2025.06.01"))
     implementation("androidx.compose.ui:ui")

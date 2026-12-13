@@ -13,15 +13,23 @@ import kotlin.math.min
 
 /** Yüz bilgisi. Koordinatlar dik (upright) ve aynalanmamış görüntüye göre, 0..1 arası. */
 data class FaceInfo(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
     val cx: Float,
     val cy: Float,
-    val widthFrac: Float,  // yüz genişliği / görüntünün kısa kenarı
-    val pitch: Float,   // + : yüz yukarı bakıyor
+    val widthFrac: Float,   // yüz genişliği / görüntünün kısa kenarı
+    val pitch: Float,       // + : yüz yukarı bakıyor
     val yaw: Float,
     val roll: Float,
     val luma: Float,
-    val leftLuma: Float,  // görüntünün sol yarısı (ön kamerada kişinin SAĞ yanağı)
-    val rightLuma: Float
+    val leftLuma: Float,    // görüntünün sol yarısı (kişinin SAĞ yanağı)
+    val rightLuma: Float,
+    val topLuma: Float,
+    val bottomLuma: Float,
+    val eyesOpen: Float?,   // 0..1, sadece grup modunda
+    val smile: Float?
 )
 
 data class FrameStats(
@@ -30,12 +38,18 @@ data class FrameStats(
     val lowClipPct: Float,      // simsiyah piksel oranı
     val grid: List<Float>,      // 3x3 parlaklık, satır satır, dik görüntüye göre
     val warmth: Float,          // + sarı/turuncu, - mavi
-    val backgroundLuma: Float,  // yüz dışındaki alanın parlaklığı
-    val face: FaceInfo?
-)
+    val backgroundLuma: Float,  // yüzler dışındaki alanın parlaklığı
+    val faces: List<FaceInfo>,
+    val imageW: Int,            // dik görüntü boyutu
+    val imageH: Int
+) {
+    /** En büyük yüz */
+    val face: FaceInfo? get() = faces.maxByOrNull { it.widthFrac }
+}
 
 class FrameAnalyzer(
     private val detectFaces: Boolean,
+    classify: Boolean,
     private val onResult: (FrameStats) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -43,8 +57,11 @@ class FrameAnalyzer(
         FaceDetectorOptions.Builder()
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
             .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_NONE)
-            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
-            .setMinFaceSize(0.12f)
+            .setClassificationMode(
+                if (classify) FaceDetectorOptions.CLASSIFICATION_MODE_ALL
+                else FaceDetectorOptions.CLASSIFICATION_MODE_NONE
+            )
+            .setMinFaceSize(if (classify) 0.05f else 0.12f)
             .build()
     )
 
@@ -65,10 +82,8 @@ class FrameAnalyzer(
         val input = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
         detector.process(input).addOnCompleteListener { task ->
             try {
-                val face = if (task.isSuccessful) {
-                    task.result.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
-                } else null
-                onResult(if (face == null) base else sampler.withFace(base, face))
+                val faces = if (task.isSuccessful) task.result.take(12) else emptyList()
+                onResult(if (faces.isEmpty()) base else sampler.withFaces(base, faces))
             } finally {
                 proxy.close()
             }
@@ -142,55 +157,61 @@ class LumaSampler(proxy: ImageProxy) {
             grid = List(9) { if (gN[it] > 0) gSum[it].toFloat() / gN[it] else 0f },
             warmth = wSum.toFloat() / max(wN, 1),
             backgroundLuma = mean,
-            face = null
+            faces = emptyList(),
+            imageW = uw,
+            imageH = uh
         )
     }
 
-    fun withFace(base: FrameStats, face: Face): FrameStats {
-        val b = face.boundingBox
-        val left = b.left.coerceIn(0, uw - 1)
-        val top = b.top.coerceIn(0, uh - 1)
-        val right = b.right.coerceIn(left + 1, uw)
-        val bottom = b.bottom.coerceIn(top + 1, uh)
-        val fw = right - left
-        val fh = bottom - top
+    private class Box(val l: Int, val t: Int, val r: Int, val b: Int)
 
-        // Saç ve arka planı dışarıda bırakmak için yüzün iç bölgesi
-        val il = left + (fw * 0.15f).toInt()
-        val ir = max(il + 1, right - (fw * 0.15f).toInt())
-        val itop = top + (fh * 0.25f).toInt()
-        val ib = max(itop + 1, bottom - (fh * 0.10f).toInt())
-        val midX = (il + ir) / 2
-        val fs = max(1, min(ir - il, ib - itop) / 24)
+    fun withFaces(base: FrameStats, faces: List<Face>): FrameStats {
+        val boxes = ArrayList<Box>()
+        val infos = faces.map { face ->
+            val bb = face.boundingBox
+            val left = bb.left.coerceIn(0, uw - 1)
+            val top = bb.top.coerceIn(0, uh - 1)
+            val right = bb.right.coerceIn(left + 1, uw)
+            val bottom = bb.bottom.coerceIn(top + 1, uh)
+            boxes += Box(left, top, right, bottom)
+            val fw = right - left
+            val fh = bottom - top
 
-        var lSum = 0L; var lN = 0; var rSum = 0L; var rN = 0
-        var y = itop
-        while (y < ib) {
-            var x = il
-            while (x < ir) {
-                val l = luma(x, y)
-                if (x < midX) { lSum += l; lN++ } else { rSum += l; rN++ }
-                x += fs
+            // Saç ve arka planı dışarıda bırakmak için yüzün iç bölgesi
+            val il = left + (fw * 0.15f).toInt()
+            val ir = max(il + 1, right - (fw * 0.15f).toInt())
+            val itop = top + (fh * 0.25f).toInt()
+            val ib = max(itop + 1, bottom - (fh * 0.10f).toInt())
+            val midX = (il + ir) / 2
+            val midY = (itop + ib) / 2
+            val fs = max(1, min(ir - il, ib - itop) / 24)
+
+            var lS = 0L; var lN = 0; var rS = 0L; var rN = 0
+            var tS = 0L; var tN = 0; var bS = 0L; var bN = 0
+            var y = itop
+            while (y < ib) {
+                var x = il
+                while (x < ir) {
+                    val l = luma(x, y)
+                    if (x < midX) { lS += l; lN++ } else { rS += l; rN++ }
+                    if (y < midY) { tS += l; tN++ } else { bS += l; bN++ }
+                    x += fs
+                }
+                y += fs
             }
-            y += fs
-        }
+            fun avg(s: Long, n: Int) = if (n > 0) s.toFloat() / n else 0f
+            val leftL = avg(lS, lN)
+            val rightL = avg(rS, rN)
 
-        var bgSum = 0L; var bgN = 0
-        var uy = step / 2
-        while (uy < uh) {
-            var ux = step / 2
-            while (ux < uw) {
-                if (ux < left || ux >= right || uy < top || uy >= bottom) { bgSum += luma(ux, uy); bgN++ }
-                ux += step
-            }
-            uy += step
-        }
+            val eyes = face.leftEyeOpenProbability?.let { l ->
+                face.rightEyeOpenProbability?.let { r -> min(l, r) } ?: l
+            } ?: face.rightEyeOpenProbability
 
-        val leftL = if (lN > 0) lSum.toFloat() / lN else 0f
-        val rightL = if (rN > 0) rSum.toFloat() / rN else 0f
-        return base.copy(
-            backgroundLuma = if (bgN > 0) bgSum.toFloat() / bgN else base.meanLuma,
-            face = FaceInfo(
+            FaceInfo(
+                left = left.toFloat() / uw,
+                top = top.toFloat() / uh,
+                right = right.toFloat() / uw,
+                bottom = bottom.toFloat() / uh,
                 cx = (left + right) / 2f / uw,
                 cy = (top + bottom) / 2f / uh,
                 widthFrac = fw.toFloat() / min(uw, uh),
@@ -199,8 +220,30 @@ class LumaSampler(proxy: ImageProxy) {
                 roll = face.headEulerAngleZ,
                 luma = (leftL + rightL) / 2f,
                 leftLuma = leftL,
-                rightLuma = rightL
+                rightLuma = rightL,
+                topLuma = avg(tS, tN),
+                bottomLuma = avg(bS, bN),
+                eyesOpen = eyes,
+                smile = face.smilingProbability
             )
+        }
+
+        var bgSum = 0L; var bgN = 0
+        var uy = step / 2
+        while (uy < uh) {
+            var ux = step / 2
+            while (ux < uw) {
+                if (boxes.none { ux >= it.l && ux < it.r && uy >= it.t && uy < it.b }) {
+                    bgSum += luma(ux, uy); bgN++
+                }
+                ux += step
+            }
+            uy += step
+        }
+
+        return base.copy(
+            backgroundLuma = if (bgN > 0) bgSum.toFloat() / bgN else base.meanLuma,
+            faces = infos
         )
     }
 }

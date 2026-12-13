@@ -16,6 +16,7 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -41,10 +42,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
@@ -63,10 +64,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as GSize
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -75,11 +82,18 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 
 val Gold = Color(0xFFE8B84A)
 private val Green = Color(0xFF34C759)
@@ -98,6 +112,12 @@ fun CoachApp() {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
+    // Sekmeler arasında ortak: ses ve lambalar
+    val voice = remember { Voice(context) }
+    DisposableEffect(Unit) { onDispose { voice.shutdown() } }
+    val prefs = remember { LightPrefs(context) }
+    val autoLight = remember { AutoLight(prefs) }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -108,10 +128,11 @@ fun CoachApp() {
             PermissionScreen { launcher.launch(Manifest.permission.CAMERA) }
         } else {
             var mode by rememberSaveable { mutableStateOf(CoachMode.PORTRE) }
-            TabRow(
+            ScrollableTabRow(
                 selectedTabIndex = mode.ordinal,
                 containerColor = Color.Black,
                 contentColor = Gold,
+                edgePadding = 0.dp,
                 indicator = { positions ->
                     TabRowDefaults.SecondaryIndicator(
                         Modifier.tabIndicatorOffset(positions[mode.ordinal]),
@@ -125,7 +146,7 @@ fun CoachApp() {
                         onClick = { mode = m },
                         selectedContentColor = Gold,
                         unselectedContentColor = Color.White.copy(alpha = 0.6f),
-                        text = { Text(m.title, maxLines = 1) }
+                        text = { Text(stringResource(m.title), maxLines = 1) }
                     )
                 }
             }
@@ -134,7 +155,7 @@ fun CoachApp() {
                     .weight(1f)
                     .fillMaxWidth()
             ) {
-                key(mode) { CoachCamera(mode) }
+                key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
             }
         }
     }
@@ -149,31 +170,36 @@ private fun PermissionScreen(onRequest: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(
-            "GüzelFoto, ışığı ve açıyı canlı değerlendirmek için kameraya ihtiyaç duyar. " +
-                "Görüntüler cihazdan çıkmaz.",
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
+        Text(stringResource(R.string.perm_text), color = Color.White, textAlign = TextAlign.Center)
         Spacer(Modifier.height(16.dp))
-        Button(onClick = onRequest) { Text("Kameraya izin ver") }
+        Button(onClick = onRequest) { Text(stringResource(R.string.perm_btn)) }
     }
 }
 
 @Composable
-private fun CoachCamera(mode: CoachMode) {
+private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLight: AutoLight) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
         PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
     }
+    val ratio43 = remember {
+        ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+            .build()
+    }
     val imageCapture = remember {
-        ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+        ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+            .setResolutionSelector(ratio43)
+            .build()
     }
     val tilt by rememberTilt()
     val currentTilt by rememberUpdatedState(tilt)
     val stabilizer = remember { TipStabilizer() }
     var guidance by remember { mutableStateOf(Guidance(0, emptyList())) }
+    var stats by remember { mutableStateOf<FrameStats?>(null) }
+    var rawReady by remember { mutableStateOf(false) }
 
     // Görüşme sekmesindeki 5 saniyelik kontrol
     val samples = remember { mutableListOf<Guidance>() }
@@ -181,14 +207,20 @@ private fun CoachCamera(mode: CoachMode) {
     var checkResult by remember { mutableStateOf<CheckResult?>(null) }
 
     var autoShoot by rememberSaveable { mutableStateOf(false) }
+    var voiceOn by rememberSaveable { mutableStateOf(false) }
+    var autoLightOn by remember { mutableStateOf(prefs.auto) }
+    var showLights by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner) {
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val analysisExecutor = Executors.newSingleThreadExecutor()
-        val analyzer = FrameAnalyzer(mode.needsFace) { stats ->
+        val analyzer = FrameAnalyzer(mode.needsFace, mode.classify) { s ->
             mainExecutor.execute {
-                val g = stabilizer.push(Coach.evaluate(mode, stats, currentTilt))
+                val raw = Coach.evaluate(mode, s, currentTilt)
+                rawReady = raw.ready
+                val g = stabilizer.push(raw)
                 guidance = g
+                stats = s
                 if (checking) samples += g
             }
         }
@@ -196,12 +228,14 @@ private fun CoachCamera(mode: CoachMode) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             val provider = providerFuture.get()
-            val preview = Preview.Builder().build().also {
-                it.setSurfaceProvider(previewView.surfaceProvider)
-            }
+            val preview = Preview.Builder()
+                .setResolutionSelector(ratio43)
+                .build()
+                .also { it.setSurfaceProvider(previewView.surfaceProvider) }
             val analysis = ImageAnalysis.Builder()
                 .setResolutionSelector(
                     ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                         .setResolutionStrategy(
                             ResolutionStrategy(
                                 Size(640, 480),
@@ -227,6 +261,7 @@ private fun CoachCamera(mode: CoachMode) {
             if (providerFuture.isDone) runCatching { providerFuture.get().unbindAll() }
             analyzer.close()
             analysisExecutor.shutdown()
+            voice.stop()
         }
     }
 
@@ -234,17 +269,47 @@ private fun CoachCamera(mode: CoachMode) {
         takePhoto(context, imageCapture, mirror = mode.frontCamera) { ok ->
             Toast.makeText(
                 context,
-                if (ok) "Fotoğraflara kaydedildi" else "Fotoğraf kaydedilemedi",
+                context.getString(if (ok) R.string.saved else R.string.save_failed),
                 Toast.LENGTH_SHORT
             ).show()
         }
     }
 
-    // Otomatik çekim: her şey 1,2 sn boyunca uygun kalırsa bir kez çeker
+    // Otomatik çekim: koşullar 1,2 sn uygun kalınca, o anki kare de uygunsa çeker
+    // (grup modunda göz kırpma anına denk gelmemek için)
+    val rawReadyNow by rememberUpdatedState(rawReady)
     LaunchedEffect(guidance.ready, autoShoot) {
         if (autoShoot && guidance.ready && mode != CoachMode.GORUSME) {
             delay(1200)
-            capture()
+            repeat(20) {
+                if (rawReadyNow) { capture(); return@LaunchedEffect }
+                delay(100)
+            }
+        }
+    }
+
+    // Sesli yönlendirme
+    val topTip = guidance.tips.firstOrNull()
+    LaunchedEffect(voiceOn, topTip?.id, guidance.ready) {
+        if (!voiceOn) return@LaunchedEffect
+        if (guidance.ready) {
+            val shooting = autoShoot && mode != CoachMode.GORUSME
+            voice.say(context.getString(if (shooting) R.string.say_shooting else R.string.say_ready))
+            return@LaunchedEffect
+        }
+        if (topTip == null) return@LaunchedEffect
+        while (true) {
+            voice.say(topTip.text(context))
+            delay(7000)
+        }
+    }
+
+    // Akıllı lambalar
+    LaunchedEffect(autoLightOn) {
+        if (!autoLightOn) return@LaunchedEffect
+        while (true) {
+            stats?.let { autoLight.step(it, mode) }
+            delay(400)
         }
     }
 
@@ -259,28 +324,41 @@ private fun CoachCamera(mode: CoachMode) {
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        CoachOverlay(guidance, tilt)
+        CoachOverlay(mode, stats, guidance, tilt)
 
-        // Skor
-        Surface(
-            color = Color.Black.copy(alpha = 0.6f),
-            shape = RoundedCornerShape(50),
-            modifier = Modifier
+        // Üst satır: ses — skor — lambalar
+        Row(
+            Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
+                .fillMaxWidth()
+                .padding(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val c = when {
-                guidance.ready -> Green
-                guidance.score >= 60 -> Amber
-                else -> Red
+            Chip(
+                text = (if (voiceOn) "🔊 " else "🔈 ") + stringResource(R.string.voice),
+                active = voiceOn
+            ) { voiceOn = !voiceOn; if (!voiceOn) voice.stop() }
+
+            Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50)) {
+                val c = when {
+                    guidance.ready -> Green
+                    guidance.score >= 60 -> Amber
+                    else -> Red
+                }
+                val count = stats?.faces?.size ?: 0
+                val label = stringResource(R.string.score, guidance.score) +
+                    if (mode == CoachMode.GRUP && count > 0) " · " + stringResource(R.string.group_count, count) else ""
+                Text(
+                    label,
+                    color = c,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
             }
-            Text(
-                "Skor ${guidance.score}",
-                color = c,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
-            )
+
+            Chip(text = "💡 " + stringResource(R.string.lights), active = autoLightOn) { showLights = true }
         }
 
         Column(
@@ -297,10 +375,10 @@ private fun CoachCamera(mode: CoachMode) {
                         .padding(14.dp)
                 ) {
                     if (guidance.tips.isEmpty()) {
-                        Text("✓ Işık ve açı ideal", color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(stringResource(R.string.ideal), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     } else {
                         guidance.tips.take(3).forEach {
-                            Text("• ${it.text}", color = Color.White, fontSize = 15.sp)
+                            Text("• ${it.text(context)}", color = Color.White, fontSize = 15.sp)
                         }
                     }
                 }
@@ -313,13 +391,13 @@ private fun CoachCamera(mode: CoachMode) {
             ) {
                 if (mode == CoachMode.GORUSME) {
                     Button(onClick = { checking = true }, enabled = !checking) {
-                        Text(if (checking) "Kontrol ediliyor…" else "5 sn Kontrol")
+                        Text(stringResource(if (checking) R.string.checking else R.string.check_btn))
                     }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Switch(checked = autoShoot, onCheckedChange = { autoShoot = it })
                         Spacer(Modifier.width(8.dp))
-                        Text("Otomatik çek", color = Color.White)
+                        Text(stringResource(R.string.auto_shoot), color = Color.White)
                     }
                     Box(
                         Modifier
@@ -337,32 +415,80 @@ private fun CoachCamera(mode: CoachMode) {
     checkResult?.let { r ->
         AlertDialog(
             onDismissRequest = { checkResult = null },
-            confirmButton = { TextButton(onClick = { checkResult = null }) { Text("Tamam") } },
-            title = { Text("Görüşme hazırlık skoru: ${r.score}") },
+            confirmButton = { TextButton(onClick = { checkResult = null }) { Text(stringResource(R.string.ok)) } },
+            title = { Text(stringResource(R.string.check_title, r.score)) },
             text = {
                 Column {
-                    if (r.tips.isEmpty()) Text("Her şey yolunda, görüşmeye hazırsın.")
-                    else r.tips.forEach { Text("• ${it.text}") }
+                    if (r.tips.isEmpty()) Text(stringResource(R.string.check_ok))
+                    else r.tips.forEach { Text("• ${it.text(context)}") }
                 }
             }
+        )
+    }
+
+    if (showLights) {
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        LightsDialog(
+            prefs = prefs,
+            autoOn = autoLightOn,
+            onAutoChange = { autoLightOn = it; prefs.auto = it },
+            onTest = {
+                scope.launch {
+                    runCatching {
+                        stats?.let { autoLight.step(it, mode) }
+                        autoLight.push(force = true)
+                    }
+                }
+            },
+            onDismiss = { showLights = false }
         )
     }
 }
 
 @Composable
-private fun CoachOverlay(guidance: Guidance, tilt: Tilt) {
+private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
+    Surface(
+        color = if (active) Gold.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(50),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text,
+            color = if (active) Color.Black else Color.White,
+            fontSize = 14.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+        )
+    }
+}
+
+// ---------------- Çizimler ----------------
+
+/** Analiz görüntüsü koordinatlarını (0..1) ekran koordinatlarına çevirir (FILL_CENTER, ön kamerada ayna). */
+private class Mapper(w: Float, h: Float, private val imgW: Int, private val imgH: Int, private val mirror: Boolean) {
+    private val scale = max(w / imgW, h / imgH)
+    private val ox = (w - imgW * scale) / 2f
+    private val oy = (h - imgH * scale) / 2f
+    private val width = w
+    fun map(nx: Float, ny: Float): Offset {
+        val x = nx * imgW * scale + ox
+        return Offset(if (mirror) width - x else x, ny * imgH * scale + oy)
+    }
+}
+
+@Composable
+private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance, tilt: Tilt) {
     Canvas(Modifier.fillMaxSize()) {
         // Üçler kuralı ızgarası
-        val grid = Color.White.copy(alpha = 0.35f)
-        val stroke = 1.dp.toPx()
+        val grid = Color.White.copy(alpha = 0.30f)
+        val thin = 1.dp.toPx()
         for (i in 1..2) {
             val x = size.width * i / 3f
             val y = size.height * i / 3f
-            drawLine(grid, Offset(x, 0f), Offset(x, size.height), stroke)
-            drawLine(grid, Offset(0f, y), Offset(size.width, y), stroke)
+            drawLine(grid, Offset(x, 0f), Offset(x, size.height), thin)
+            drawLine(grid, Offset(0f, y), Offset(size.width, y), thin)
         }
 
-        // Su terazisi (telefon yatay yatırılmamışsa)
+        // Su terazisi
         if (abs(tilt.fromVertical) < 70f) {
             val ok = abs(tilt.roll) < 2f
             rotate(tilt.roll, pivot = center) {
@@ -375,9 +501,97 @@ private fun CoachOverlay(guidance: Guidance, tilt: Tilt) {
             }
         }
 
+        if (stats != null) {
+            val mp = Mapper(size.width, size.height, stats.imageW, stats.imageH, mode.frontCamera)
+            val short = min(stats.imageW, stats.imageH).toFloat()
+
+            // Hedef bölge
+            val zone = Coach.target(mode)
+            var zoneCenter: Offset? = null
+            if (zone != null) {
+                val wN = zone.widthShort * short / stats.imageW
+                val hN = zone.widthShort * short * 1.3f / stats.imageH
+                val a = mp.map(zone.cx - wN / 2, zone.cy - hN / 2)
+                val b = mp.map(zone.cx + wN / 2, zone.cy + hN / 2)
+                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+                val sz = GSize(abs(b.x - a.x), abs(b.y - a.y))
+                drawRoundRect(
+                    Gold.copy(alpha = 0.8f), tl, sz,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(sz.width * 0.35f),
+                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f)))
+                )
+                zoneCenter = Offset(tl.x + sz.width / 2, tl.y + sz.height / 2)
+            }
+
+            // Yüz kutuları
+            val placed = guidance.tips.none { it.id in Coach.placementIds }
+            stats.faces.forEach { f ->
+                val a = mp.map(f.left, f.top)
+                val b = mp.map(f.right, f.bottom)
+                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+                val br = Offset(max(a.x, b.x), max(a.y, b.y))
+                val color = when (mode) {
+                    CoachMode.GRUP -> if ((f.eyesOpen ?: 1f) < 0.4f) Red else Green
+                    else -> if (placed) Green else Color.White
+                }
+                drawCorners(tl, br, color)
+            }
+
+            val f = stats.face
+            if (f != null && mode != CoachMode.GRUP) {
+                val faceC = mp.map(f.cx, f.cy)
+
+                // Yönlendirme oku: ön kamerada "yüzünü buraya getir", arka kamerada "telefonu bu yöne çevir"
+                if (zoneCenter != null && hypot(zoneCenter.x - faceC.x, zoneCenter.y - faceC.y) > size.minDimension * 0.08f) {
+                    if (mode.frontCamera) drawArrow(faceC, zoneCenter, Gold)
+                    else drawArrow(zoneCenter, zoneCenter + (faceC - zoneCenter) * 0.8f, Gold)
+                }
+
+                // Işık yönü: parlak taraftan yüze doğru ok
+                val hi = max(max(f.leftLuma, f.rightLuma), 1f)
+                val vx = (f.rightLuma - f.leftLuma) / hi
+                val vy = (f.bottomLuma - f.topLuma) / hi
+                val mag = hypot(vx, vy)
+                if (mag > 0.10f) {
+                    val wN = f.right - f.left
+                    val src = mp.map(f.cx + vx / mag * wN * 0.95f, f.cy + vy / mag * wN * 0.95f * stats.imageW / stats.imageH)
+                    val edge = mp.map(f.cx + vx / mag * wN * 0.58f, f.cy + vy / mag * wN * 0.58f * stats.imageW / stats.imageH)
+                    drawCircle(Amber, radius = 9.dp.toPx(), center = src)
+                    drawArrow(src, edge, Amber)
+                }
+            }
+        }
+
         // Her şey uygunsa yeşil çerçeve
         if (guidance.ready) drawRect(Green, style = Stroke(6.dp.toPx()))
     }
+}
+
+private fun DrawScope.drawCorners(tl: Offset, br: Offset, color: Color) {
+    val len = min(br.x - tl.x, br.y - tl.y) * 0.22f
+    val w = 3.dp.toPx()
+    val cs = listOf(
+        Triple(tl, 1f, 1f), Triple(Offset(br.x, tl.y), -1f, 1f),
+        Triple(Offset(tl.x, br.y), 1f, -1f), Triple(br, -1f, -1f)
+    )
+    cs.forEach { (p, sx, sy) ->
+        drawLine(color, p, Offset(p.x + len * sx, p.y), w, StrokeCap.Round)
+        drawLine(color, p, Offset(p.x, p.y + len * sy), w, StrokeCap.Round)
+    }
+}
+
+private fun DrawScope.drawArrow(from: Offset, to: Offset, color: Color) {
+    val w = 4.dp.toPx()
+    drawLine(color, from, to, w, StrokeCap.Round)
+    val ang = atan2(to.y - from.y, to.x - from.x)
+    val head = 16.dp.toPx()
+    val path = Path().apply {
+        moveTo(to.x, to.y)
+        lineTo(to.x - head * cos(ang - 0.45f), to.y - head * sin(ang - 0.45f))
+        lineTo(to.x - head * cos(ang + 0.45f), to.y - head * sin(ang + 0.45f))
+        close()
+    }
+    drawPath(path, color)
 }
 
 private fun takePhoto(context: Context, capture: ImageCapture, mirror: Boolean, onResult: (Boolean) -> Unit) {
