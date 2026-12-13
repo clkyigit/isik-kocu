@@ -50,6 +50,7 @@ fun LightsDialog(
     var goveeFound by remember { mutableStateOf(prefs.goveeIps.map { GoveeDevice(it, "", "") }) }
     var scanning by remember { mutableStateOf(false) }
     var scannedOnce by remember { mutableStateOf(false) }
+    var manualIp by remember { mutableStateOf("") }
 
     // Hue
     var hueIp by remember { mutableStateOf(prefs.hueIp ?: "") }
@@ -99,6 +100,25 @@ fun LightsDialog(
                     }
                 ) { Text(stringResource(if (scanning) R.string.scanning else R.string.scan)) }
                 if (scannedOnce && goveeFound.isEmpty()) Text(stringResource(R.string.none_found), fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = manualIp,
+                        onValueChange = { manualIp = it.trim() },
+                        label = { Text(stringResource(R.string.govee_ip)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        enabled = manualIp.count { it == '.' } == 3,
+                        onClick = {
+                            if (goveeFound.none { it.ip == manualIp }) goveeFound = goveeFound + GoveeDevice(manualIp, "", "")
+                            goveeSelected = goveeSelected + manualIp
+                            prefs.goveeIps = goveeSelected
+                            manualIp = ""
+                        }
+                    ) { Text(stringResource(R.string.add)) }
+                }
                 goveeFound.forEach { d ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(

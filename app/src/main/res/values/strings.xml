@@ -96,7 +96,7 @@
     <string name="govee_hint">Turn on \"LAN Control\" for each lamp in the Govee Home app. The phone and lamps must be on the same Wi-Fi.</string>
     <string name="scan">Scan</string>
     <string name="scanning">Scanning…</string>
-    <string name="none_found">No lamps found</string>
+    <string name="none_found">No lamps found. Turn off any VPN and try again, or enter the lamp\'s IP below.</string>
     <string name="hue_title">Philips Hue</string>
     <string name="hue_ip">Bridge IP</string>
     <string name="hue_find">Find</string>
@@ -107,4 +107,6 @@
     <string name="hue_error">Couldn\'t reach the bridge</string>
     <string name="close">Close</string>
     <string name="test">Test</string>
+    <string name="govee_ip">Lamp IP (optional)</string>
+    <string name="add">Add</string>
 </resources>

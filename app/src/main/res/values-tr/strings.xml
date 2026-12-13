@@ -96,7 +96,7 @@
     <string name="govee_hint">Govee Home uygulamasında her lamba için \"LAN Control\" seçeneğini aç. Telefon ve lambalar aynı Wi-Fi ağında olmalı.</string>
     <string name="scan">Tara</string>
     <string name="scanning">Taranıyor…</string>
-    <string name="none_found">Lamba bulunamadı</string>
+    <string name="none_found">Lamba bulunamadı. VPN açıksa kapatıp tekrar dene ya da lambanın IP adresini aşağıya yaz.</string>
     <string name="hue_title">Philips Hue</string>
     <string name="hue_ip">Köprü IP</string>
     <string name="hue_find">Bul</string>
@@ -107,4 +107,6 @@
     <string name="hue_error">Köprüye ulaşılamadı</string>
     <string name="close">Kapat</string>
     <string name="test">Dene</string>
+    <string name="govee_ip">Lamba IP (isteğe bağlı)</string>
+    <string name="add">Ekle</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.clkyigit.isikkocu
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
@@ -22,9 +25,33 @@ import kotlin.math.roundToInt
 
 private const val TAG = "GuzelFotoLights"
 
+/** Uygulama bağlamı (lamba komutları için). LightPrefs oluşturulunca ayarlanır. */
+internal var lightsAppContext: Context? = null
+
+/** Telefonun Wi-Fi ağı. Soketleri buna bağlamak, VPN açıkken bile yerel ağa doğrudan erişim sağlar. */
+@Suppress("DEPRECATION")
+internal fun wifiNetwork(): Network? {
+    val ctx = lightsAppContext ?: return null
+    val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return null
+    return cm.allNetworks.firstOrNull { n ->
+        cm.getNetworkCapabilities(n)?.let {
+            it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        } == true
+    }
+}
+
+private fun DatagramSocket.onWifi(): DatagramSocket = also { sock ->
+    wifiNetwork()?.let { n -> runCatching { n.bindSocket(sock) }.onFailure { Log.w(TAG, "Wi-Fi'a bağlanamadı", it) } }
+}
+
 /** Seçili lambalar ve ayarlar (cihazda saklanır). */
 class LightPrefs(context: Context) {
     private val sp = context.getSharedPreferences("lights", Context.MODE_PRIVATE)
+
+    init {
+        lightsAppContext = context.applicationContext
+    }
 
     var goveeIps: Set<String>
         get() = sp.getStringSet("govee", emptySet()) ?: emptySet()
@@ -58,23 +85,29 @@ object Govee {
         val lock = wifi.createMulticastLock("guzelfoto").apply { setReferenceCounted(false); acquire() }
         val found = LinkedHashMap<String, GoveeDevice>()
         try {
-            DatagramSocket(null).use { recv ->
-                recv.reuseAddress = true
-                recv.bind(InetSocketAddress(4002))
-                recv.soTimeout = 400
+            DatagramSocket(null).use { sock ->
+                sock.reuseAddress = true
+                sock.broadcast = true
+                sock.bind(InetSocketAddress(4002))
+                sock.onWifi()
                 val msg = """{"msg":{"cmd":"scan","data":{"account_topic":"reserve"}}}""".toByteArray()
-                DatagramSocket().use { s ->
-                    repeat(2) { s.send(DatagramPacket(msg, msg.size, InetAddress.getByName(MULTICAST), 4001)) }
-                }
-                val buf = ByteArray(2048)
-                val end = SystemClock.elapsedRealtime() + 2500
-                while (SystemClock.elapsedRealtime() < end) {
+                val group = InetAddress.getByName(MULTICAST)
+                repeat(3) { sock.send(DatagramPacket(msg, msg.size, group, 4001)) }
+                val buf = ByteArray(4096)
+                val end = SystemClock.elapsedRealtime() + 3000
+                while (true) {
+                    val left = end - SystemClock.elapsedRealtime()
+                    if (left <= 0) break
+                    sock.soTimeout = left.toInt().coerceAtLeast(1)
                     val p = DatagramPacket(buf, buf.size)
-                    try { recv.receive(p) } catch (e: SocketTimeoutException) { continue }
+                    try { sock.receive(p) } catch (e: SocketTimeoutException) { break }
                     runCatching {
-                        val d = JSONObject(String(p.data, 0, p.length)).getJSONObject("msg").getJSONObject("data")
-                        val ip = d.getString("ip")
-                        found[ip] = GoveeDevice(ip, d.optString("sku"), d.optString("device"))
+                        val m = JSONObject(String(p.data, p.offset, p.length)).getJSONObject("msg")
+                        if (m.optString("cmd") == "scan") {
+                            val d = m.getJSONObject("data")
+                            val ip = d.optString("ip").ifEmpty { p.address.hostAddress ?: "" }
+                            if (ip.isNotEmpty()) found[ip] = GoveeDevice(ip, d.optString("sku"), d.optString("device"))
+                        }
                     }
                 }
             }
@@ -89,7 +122,7 @@ object Govee {
     private fun send(ip: String, cmd: String, data: JSONObject) {
         runCatching {
             val m = JSONObject().put("msg", JSONObject().put("cmd", cmd).put("data", data)).toString().toByteArray()
-            DatagramSocket().use { it.send(DatagramPacket(m, m.size, InetAddress.getByName(ip), 4003)) }
+            DatagramSocket().onWifi().use { it.send(DatagramPacket(m, m.size, InetAddress.getByName(ip), 4003)) }
         }.onFailure { Log.w(TAG, "Govee gönderim hatası", it) }
     }
 
@@ -115,7 +148,8 @@ sealed class HuePair {
 
 object Hue {
     private fun http(method: String, url: String, body: String?): String {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val u = URL(url)
+        val c = (wifiNetwork()?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
         try {
             c.requestMethod = method
             c.connectTimeout = 3000
