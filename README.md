@@ -10,6 +10,7 @@ Tüm analiz cihazda yapılır; uygulamanın internet izni yoktur.
 | Görüşme | Ön | Görüntülü görüşme: daha sıkı göz hizası ve ışık dengesi, **5 sn Kontrol** butonu ve özet skor |
 | Ürün | Arka | Pozlama, yanık/koyu bölgeler, kenarlarda ışık düzensizliği (hangi taraf karanlık), su terazisi, tepeden çekim |
 | Kişi | Arka | Başkasını çekerken: tavsiyeler fotoğrafçıya ("kişiyi ışığa döndür", "telefonu sola çevir") |
+| Grup | Arka | Herkes kadrajda mı, gözler açık mı, gülümsüyor mu, ışık yüzlere eşit mi; otomatik çekim göz kırpma anını atlar |
 
 Ortak özellikler: üçler kuralı ızgarası, su terazisi çizgisi, 0–100 skor, her şey uygunsa yeşil çerçeve,
 deklanşör ve **Otomatik çek** (koşullar 1,2 sn uygun kalınca çeker). Fotoğraflar galerinin ana Kamera klasörüne (DCIM/Camera) kaydedilir.
@@ -30,3 +31,10 @@ Not: Telefonun otomatik beyaz dengesi renk kaymasının çoğunu gizler; renk uy
 - Gizlilik politikası URL'si (kamera izni var; "görüntü toplanmaz/paylaşılmaz" yazması yeterli).
 - Veri güvenliği formu: veri toplanmıyor.
 - Sonraki adım: Play Billing ile tek seferlik "Pro" (otomatik çekim, Kişi/Ürün sekmeleri gibi).
+
+## Ek özellikler
+- **Dil:** Telefon Türkçe ise Türkçe, değilse İngilizce açılır (`res/values`, `res/values-tr`).
+- **Sesli yönlendirme (🔊 Ses):** En önemli öneriyi sesli okur; "Hazır" der. Arka kamerayla ekrana bakmadan çekim için.
+- **Görsel yönlendirme:** Kesikli altın hedef çerçeve, yüz köşe işaretleri, yönlendirme oku, ışık yönü oku (turuncu nokta = ışığın geldiği taraf).
+- **Akıllı lambalar (💡 Lambalar):** Govee (LAN Control açık olmalı) ve Philips Hue köprüsü. "Işığı otomatik ayarla" açıkken yüz parlaklığını hedefe çekecek şekilde parlaklık/renk sıcaklığını ayarlar. Yalnızca yerel ağ kullanılır.
+- **Boyut:** Yüz algılama modeli Google Play Hizmetleri'nden gelir; ilk açılışta model birkaç saniyede (internetle) iner.
