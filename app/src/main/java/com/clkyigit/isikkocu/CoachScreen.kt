@@ -4,6 +4,12 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
@@ -118,45 +124,124 @@ fun CoachApp() {
     val prefs = remember { LightPrefs(context) }
     val autoLight = remember { AutoLight(prefs) }
 
-    Column(
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    var mode by rememberSaveable { mutableStateOf(CoachMode.PORTRE) }
+
+    Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .systemBarsPadding()
+            .safeDrawingPadding()
     ) {
         if (!granted) {
             PermissionScreen { launcher.launch(Manifest.permission.CAMERA) }
+        } else if (landscape) {
+            // Yatayda sekmeler solda dikey liste: hep görünür kalsın
+            Row(Modifier.fillMaxSize()) {
+                Column(
+                    Modifier
+                        .width(124.dp)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    CoachMode.entries.forEach { m ->
+                        RailItem(stringResource(m.title), m == mode) { mode = m }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    LanguageSwitch(Modifier.align(Alignment.CenterHorizontally))
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                ) {
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
+                }
+            }
         } else {
-            var mode by rememberSaveable { mutableStateOf(CoachMode.PORTRE) }
-            ScrollableTabRow(
-                selectedTabIndex = mode.ordinal,
-                containerColor = Color.Black,
-                contentColor = Gold,
-                edgePadding = 0.dp,
-                indicator = { positions ->
-                    TabRowDefaults.SecondaryIndicator(
-                        Modifier.tabIndicatorOffset(positions[mode.ordinal]),
-                        color = Gold
-                    )
+            Column(Modifier.fillMaxSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ScrollableTabRow(
+                        selectedTabIndex = mode.ordinal,
+                        containerColor = Color.Black,
+                        contentColor = Gold,
+                        edgePadding = 0.dp,
+                        modifier = Modifier.weight(1f),
+                        indicator = { positions ->
+                            TabRowDefaults.SecondaryIndicator(
+                                Modifier.tabIndicatorOffset(positions[mode.ordinal]),
+                                color = Gold
+                            )
+                        }
+                    ) {
+                        CoachMode.entries.forEach { m ->
+                            Tab(
+                                selected = m == mode,
+                                onClick = { mode = m },
+                                selectedContentColor = Gold,
+                                unselectedContentColor = Color.White.copy(alpha = 0.6f),
+                                text = { Text(stringResource(m.title), maxLines = 1) }
+                            )
+                        }
+                    }
+                    LanguageSwitch(Modifier.padding(horizontal = 8.dp))
                 }
-            ) {
-                CoachMode.entries.forEach { m ->
-                    Tab(
-                        selected = m == mode,
-                        onClick = { mode = m },
-                        selectedContentColor = Gold,
-                        unselectedContentColor = Color.White.copy(alpha = 0.6f),
-                        text = { Text(stringResource(m.title), maxLines = 1) }
-                    )
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
                 }
             }
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
-            }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(text: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier
+                .width(4.dp)
+                .height(24.dp)
+                .background(if (selected) Gold else Color.Transparent)
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text,
+            color = if (selected) Gold else Color.White.copy(alpha = 0.6f),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
+        )
+    }
+}
+
+/** TR | EN — seçilen dil kaydedilir, ekran yeniden açılır. */
+@Composable
+private fun LanguageSwitch(modifier: Modifier = Modifier) {
+    val activity = LocalContext.current as? android.app.Activity
+    val current = LocalConfiguration.current.locales[0].language
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        listOf("tr" to "TR", "en" to "EN").forEachIndexed { i, (tag, label) ->
+            if (i > 0) Text(" | ", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
+            val on = if (tag == "tr") current == "tr" else current != "tr"
+            Text(
+                label,
+                color = if (on) Gold else Color.White.copy(alpha = 0.6f),
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                fontSize = 14.sp,
+                modifier = Modifier
+                    .clickable(enabled = !on && activity != null) { activity?.let { LocaleHelper.set(it, tag) } }
+                    .padding(4.dp)
+            )
         }
     }
 }
@@ -181,7 +266,11 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
-        PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER }
+        PreviewView(context).apply {
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+            // TextureView: yan çevirmede diğer düğmelerin üstüne çizmesin
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
     }
     val ratio43 = remember {
         ResolutionSelector.Builder()
@@ -207,6 +296,8 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
     var checkResult by remember { mutableStateOf<CheckResult?>(null) }
 
     var autoShoot by rememberSaveable { mutableStateOf(false) }
+    var framing by rememberSaveable { mutableStateOf(Framing.YAKIN) }
+    val currentFraming by rememberUpdatedState(framing)
     var voiceOn by rememberSaveable { mutableStateOf(false) }
     var autoLightOn by remember { mutableStateOf(prefs.auto) }
     var showLights by remember { mutableStateOf(false) }
@@ -216,7 +307,7 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
         val analysisExecutor = Executors.newSingleThreadExecutor()
         val analyzer = FrameAnalyzer(mode.needsFace, mode.classify) { s ->
             mainExecutor.execute {
-                val raw = Coach.evaluate(mode, s, currentTilt)
+                val raw = Coach.evaluate(mode, s, currentTilt, currentFraming)
                 rawReady = raw.ready
                 val g = stabilizer.push(raw)
                 guidance = g
@@ -253,7 +344,7 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
                 provider.unbindAll()
                 provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
             } catch (e: Exception) {
-                Log.e("GuzelFoto", "Kamera bağlanamadı", e)
+                Log.e("NaysPic", "Kamera bağlanamadı", e)
             }
         }, mainExecutor)
 
@@ -324,7 +415,7 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        CoachOverlay(mode, stats, guidance, tilt)
+        CoachOverlay(mode, stats, guidance, tilt, framing)
 
         // Üst satır: ses — skor — lambalar
         Row(
@@ -368,6 +459,18 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
+            if (mode == CoachMode.KISI) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                ) {
+                    Framing.entries.forEach { f ->
+                        Chip(stringResource(f.label), active = f == framing) { framing = f }
+                    }
+                }
+            }
             Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(16.dp)) {
                 Column(
                     Modifier
@@ -476,7 +579,7 @@ private class Mapper(w: Float, h: Float, private val imgW: Int, private val imgH
 }
 
 @Composable
-private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance, tilt: Tilt) {
+private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance, tilt: Tilt, framing: Framing) {
     Canvas(Modifier.fillMaxSize()) {
         // Üçler kuralı ızgarası
         val grid = Color.White.copy(alpha = 0.30f)
@@ -506,7 +609,7 @@ private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance
             val short = min(stats.imageW, stats.imageH).toFloat()
 
             // Hedef bölge
-            val zone = Coach.target(mode)
+            val zone = Coach.target(mode, framing)
             var zoneCenter: Offset? = null
             if (zone != null) {
                 val wN = zone.widthShort * short / stats.imageW
@@ -595,7 +698,7 @@ private fun DrawScope.drawArrow(from: Offset, to: Offset, color: Color) {
 }
 
 private fun takePhoto(context: Context, capture: ImageCapture, mirror: Boolean, onResult: (Boolean) -> Unit) {
-    val name = "GuzelFoto_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+    val name = "NaysPic_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")

@@ -18,7 +18,7 @@ class Voice(context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun say(text: String) {
-        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "guzelfoto")
+        if (ready) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "nayspic")
     }
 
     fun stop() {

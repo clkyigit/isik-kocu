@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GüzelFoto</string>
+    <string name="app_name">NaysPic</string>
     <string name="tab_portrait">Portre</string>
     <string name="tab_call">Görüşme</string>
     <string name="tab_product">Ürün</string>
@@ -84,7 +84,7 @@
     <string name="check_ok">Her şey yolunda, görüşmeye hazırsın.</string>
     <string name="check_none">Yüz algılanamadı, tekrar dene</string>
     <string name="ok">Tamam</string>
-    <string name="perm_text">GüzelFoto, ışığı ve açıyı canlı değerlendirmek için kameraya ihtiyaç duyar. Görüntüler cihazdan çıkmaz.</string>
+    <string name="perm_text">NaysPic, ışığı ve açıyı canlı değerlendirmek için kameraya ihtiyaç duyar. Görüntüler cihazdan çıkmaz.</string>
     <string name="perm_btn">Kameraya izin ver</string>
     <string name="voice">Ses</string>
     <string name="lights">Lambalar</string>
@@ -115,4 +115,7 @@
     <string name="cloud_fetch">Cihazları getir</string>
     <string name="cloud_err">Bağlanılamadı: %1$s</string>
     <string name="cloud_none">Bu hesapta lamba yok</string>
+    <string name="frame_close">Yakın</string>
+    <string name="frame_mid">Orta (bel)</string>
+    <string name="frame_far">Uzak (boy)</string>
 </resources>

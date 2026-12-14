@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">GüzelFoto</string>
+    <string name="app_name">NaysPic</string>
     <string name="tab_portrait">Portrait</string>
     <string name="tab_call">Video call</string>
     <string name="tab_product">Product</string>
@@ -84,7 +84,7 @@
     <string name="check_ok">All good — you\'re ready for your call.</string>
     <string name="check_none">No face detected, try again</string>
     <string name="ok">OK</string>
-    <string name="perm_text">GüzelFoto needs the camera to check light and angle live. Images never leave your device.</string>
+    <string name="perm_text">NaysPic needs the camera to check light and angle live. Images never leave your device.</string>
     <string name="perm_btn">Allow camera</string>
     <string name="voice">Voice</string>
     <string name="lights">Lights</string>
@@ -115,4 +115,7 @@
     <string name="cloud_fetch">Get devices</string>
     <string name="cloud_err">Couldn\'t connect: %1$s</string>
     <string name="cloud_none">No lamps on this account</string>
+    <string name="frame_close">Close</string>
+    <string name="frame_mid">Waist up</string>
+    <string name="frame_far">Full body</string>
 </resources>

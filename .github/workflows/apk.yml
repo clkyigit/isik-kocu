@@ -23,25 +23,25 @@ jobs:
       - name: Debug APK derle
         run: |
           gradle :app:assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk GuzelFoto.apk
+          cp app/build/outputs/apk/debug/app-debug.apk NaysPic.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: GuzelFoto.apk
-          path: GuzelFoto.apk
+          name: NaysPic.apk
+          path: NaysPic.apk
       - name: APK'yı 'apk' dalına yaz
         run: |
-          mkdir out && cp GuzelFoto.apk out/
+          mkdir out && cp NaysPic.apk out/
           cd out
           git init -q -b apk
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add GuzelFoto.apk
+          git add NaysPic.apk
           git commit -qm "APK ${GITHUB_SHA::7}"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" apk
       - name: Release (telefondan indirme)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: son-surum
-          name: GüzelFoto (son sürüm)
+          name: NaysPic (son sürüm)
           prerelease: true
-          files: GuzelFoto.apk
+          files: NaysPic.apk

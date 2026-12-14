@@ -23,7 +23,7 @@ import java.net.URL
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val TAG = "GuzelFotoLights"
+private const val TAG = "NaysPicLights"
 
 /** Uygulama bağlamı (lamba komutları için). LightPrefs oluşturulunca ayarlanır. */
 internal var lightsAppContext: Context? = null
@@ -106,7 +106,7 @@ object Govee {
     /** Aynı Wi-Fi'daki, LAN kontrolü açık Govee lambaları bulur. */
     suspend fun scan(context: Context): List<GoveeDevice> = withContext(Dispatchers.IO) {
         val wifi = context.applicationContext.getSystemService(WifiManager::class.java)
-        val lock = wifi.createMulticastLock("guzelfoto").apply { setReferenceCounted(false); acquire() }
+        val lock = wifi.createMulticastLock("nayspic").apply { setReferenceCounted(false); acquire() }
         val found = LinkedHashMap<String, GoveeDevice>()
         try {
             DatagramSocket(null).use { sock ->
@@ -271,7 +271,7 @@ object Hue {
 
     suspend fun pair(ip: String): HuePair = withContext(Dispatchers.IO) {
         try {
-            val r = JSONArray(http("POST", "http://$ip/api", """{"devicetype":"guzelfoto#android"}""")).getJSONObject(0)
+            val r = JSONArray(http("POST", "http://$ip/api", """{"devicetype":"nayspic#android"}""")).getJSONObject(0)
             when {
                 r.has("success") -> HuePair.Ok(r.getJSONObject("success").getString("username"))
                 r.optJSONObject("error")?.optInt("type") == 101 -> HuePair.PressButton

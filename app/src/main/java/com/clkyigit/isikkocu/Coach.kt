@@ -39,6 +39,18 @@ data class Guidance(val score: Int, val tips: List<Tip>) {
 /** Yüzün oturması gereken hedef bölge: merkez (0..1) ve yüz genişliği (kısa kenara oranla). */
 data class TargetZone(val cx: Float, val cy: Float, val widthShort: Float)
 
+/** Kişi sekmesinde çekim mesafesi: yüz büyüklüğü ve konumu buna göre değerlendirilir. */
+enum class Framing(
+    @StringRes val label: Int,
+    val minW: Float, val maxW: Float,   // yüz genişliği / kısa kenar
+    val minY: Float, val maxY: Float,   // yüz merkezinin dikey konumu
+    val zone: TargetZone
+) {
+    YAKIN(R.string.frame_close, 0.25f, 0.62f, 0.32f, 0.55f, TargetZone(0.5f, 0.435f, 0.42f)),
+    ORTA(R.string.frame_mid, 0.12f, 0.27f, 0.20f, 0.38f, TargetZone(0.5f, 0.29f, 0.19f)),
+    UZAK(R.string.frame_far, 0.05f, 0.13f, 0.10f, 0.28f, TargetZone(0.5f, 0.19f, 0.09f))
+}
+
 object Coach {
 
     private val regions = listOf(
@@ -50,18 +62,19 @@ object Coach {
     /** Konum/mesafe önerilerinin id'leri (hedef çerçeve rengi için). */
     val placementIds = setOf("far", "near", "posL", "posR", "posLow", "posHigh")
 
-    fun target(mode: CoachMode): TargetZone? = when (mode) {
-        CoachMode.PORTRE, CoachMode.KISI -> TargetZone(0.5f, 0.435f, 0.42f)
+    fun target(mode: CoachMode, framing: Framing = Framing.YAKIN): TargetZone? = when (mode) {
+        CoachMode.KISI -> framing.zone
+        CoachMode.PORTRE -> TargetZone(0.5f, 0.435f, 0.42f)
         CoachMode.GORUSME -> TargetZone(0.5f, 0.39f, 0.30f)
         else -> null
     }
 
-    fun evaluate(mode: CoachMode, s: FrameStats, tilt: Tilt): Guidance {
+    fun evaluate(mode: CoachMode, s: FrameStats, tilt: Tilt, framing: Framing = Framing.YAKIN): Guidance {
         val tips = mutableListOf<Tip>()
         when (mode) {
             CoachMode.PORTRE -> faceRules(s, tilt, tips, video = false, back = false)
             CoachMode.GORUSME -> faceRules(s, tilt, tips, video = true, back = false)
-            CoachMode.KISI -> faceRules(s, tilt, tips, video = false, back = true)
+            CoachMode.KISI -> faceRules(s, tilt, tips, video = false, back = true, framing = framing)
             CoachMode.GRUP -> groupRules(s, tilt, tips)
             CoachMode.URUN -> productRules(s, tilt, tips)
         }
@@ -73,7 +86,10 @@ object Coach {
 
     // ---------- Portre, görüntülü görüşme ve arka kamera kişi ----------
 
-    private fun faceRules(s: FrameStats, tilt: Tilt, tips: MutableList<Tip>, video: Boolean, back: Boolean) {
+    private fun faceRules(
+        s: FrameStats, tilt: Tilt, tips: MutableList<Tip>,
+        video: Boolean, back: Boolean, framing: Framing = Framing.YAKIN
+    ) {
         val f = s.face
         if (f == null) {
             tips += Tip("noface", r(back, R.string.noface, R.string.noface_back), 100)
@@ -81,7 +97,11 @@ object Coach {
         }
 
         // Mesafe (yüz genişliği / görüntünün kısa kenarı)
-        val (minW, maxW) = if (video) 0.18f to 0.45f else 0.25f to 0.62f
+        val (minW, maxW) = when {
+            video -> 0.18f to 0.45f
+            back -> framing.minW to framing.maxW
+            else -> 0.25f to 0.62f
+        }
         if (f.widthFrac < minW) tips += Tip("far", r(back, R.string.far, R.string.far_back), 15)
         else if (f.widthFrac > maxW) tips += Tip("near", r(back, R.string.near, R.string.near_back), 15)
 
@@ -91,7 +111,11 @@ object Coach {
         else if (screenCx > 0.62f) tips += Tip("posR", r(back, R.string.posR, R.string.posR_back), 10)
 
         // Dikey konum
-        val (minY, maxY) = if (video) 0.30f to 0.48f else 0.32f to 0.55f
+        val (minY, maxY) = when {
+            video -> 0.30f to 0.48f
+            back -> framing.minY to framing.maxY
+            else -> 0.32f to 0.55f
+        }
         if (f.cy > maxY) tips += Tip("posLow", r(back, R.string.posLow, R.string.posLow_back), 10)
         else if (f.cy < minY) tips += Tip("posHigh", r(back, R.string.posHigh, R.string.posHigh_back), 10)
 
