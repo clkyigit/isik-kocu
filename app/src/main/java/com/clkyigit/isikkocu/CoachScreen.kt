@@ -1,26 +1,28 @@
 package com.clkyigit.isikkocu
 
 import android.Manifest
-import android.content.ContentValues
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.platform.LocalConfiguration
-import android.os.Environment
-import android.provider.MediaStore
+import android.hardware.camera2.CaptureRequest
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
 import android.util.Log
 import android.util.Size
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.OptIn
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
@@ -31,24 +33,31 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -61,23 +70,30 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size as GSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,10 +102,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
+import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -97,8 +115,10 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 val Gold = Color(0xFFE8B84A)
@@ -118,14 +138,22 @@ fun CoachApp() {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
 
-    // Sekmeler arasında ortak: ses ve lambalar
+    // Uygulama arka plandayken sensör, ses, lamba ve kamera döngüleri durur
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lifeState by lifecycleOwner.lifecycle.currentStateAsState()
+    val active = lifeState.isAtLeast(Lifecycle.State.STARTED)
+
     val voice = remember { Voice(context) }
     DisposableEffect(Unit) { onDispose { voice.shutdown() } }
+    LaunchedEffect(active) { if (!active) voice.stop() }
     val prefs = remember { LightPrefs(context) }
     val autoLight = remember { AutoLight(prefs) }
 
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var mode by rememberSaveable { mutableStateOf(CoachMode.PORTRE) }
+    var showPro by remember { mutableStateOf(false) }
+    val select: (CoachMode) -> Unit = { m -> if (m.pro && !Pro.isPro) showPro = true else mode = m }
+    fun title(m: CoachMode) = context.getString(m.title) + if (m.pro && !Pro.isPro) " 🔒" else ""
 
     Box(
         Modifier
@@ -136,27 +164,24 @@ fun CoachApp() {
         if (!granted) {
             PermissionScreen { launcher.launch(Manifest.permission.CAMERA) }
         } else if (landscape) {
-            // Yatayda sekmeler solda dikey liste: hep görünür kalsın
             Row(Modifier.fillMaxSize()) {
                 Column(
                     Modifier
-                        .width(124.dp)
+                        .width(132.dp)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    CoachMode.entries.forEach { m ->
-                        RailItem(stringResource(m.title), m == mode) { mode = m }
-                    }
+                    CoachMode.entries.forEach { m -> RailItem(title(m), m == mode) { select(m) } }
                     Spacer(Modifier.height(8.dp))
-                    LanguageSwitch(Modifier.align(Alignment.CenterHorizontally))
+                    TopExtras(Modifier.align(Alignment.CenterHorizontally)) { showPro = true }
                 }
                 Box(
                     Modifier
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active) { showPro = true } }
                 }
             }
         } else {
@@ -178,25 +203,27 @@ fun CoachApp() {
                         CoachMode.entries.forEach { m ->
                             Tab(
                                 selected = m == mode,
-                                onClick = { mode = m },
+                                onClick = { select(m) },
                                 selectedContentColor = Gold,
                                 unselectedContentColor = Color.White.copy(alpha = 0.6f),
-                                text = { Text(stringResource(m.title), maxLines = 1) }
+                                text = { Text(title(m), maxLines = 1) }
                             )
                         }
                     }
-                    LanguageSwitch(Modifier.padding(horizontal = 8.dp))
+                    TopExtras(Modifier.padding(horizontal = 6.dp)) { showPro = true }
                 }
                 Box(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    key(mode) { CoachCamera(mode, voice, prefs, autoLight) }
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active) { showPro = true } }
                 }
             }
         }
     }
+
+    if (showPro) ProDialog { showPro = false }
 }
 
 @Composable
@@ -224,7 +251,23 @@ private fun RailItem(text: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** TR | EN — seçilen dil kaydedilir, ekran yeniden açılır. */
+/** ★ Pro ve TR | EN */
+@Composable
+private fun TopExtras(modifier: Modifier = Modifier, onPro: () -> Unit) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            stringResource(R.string.pro_chip),
+            color = if (Pro.isPro) Gold else Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clickable(onClick = onPro)
+                .padding(4.dp)
+        )
+        LanguageSwitch()
+    }
+}
+
 @Composable
 private fun LanguageSwitch(modifier: Modifier = Modifier) {
     val activity = LocalContext.current as? android.app.Activity
@@ -237,7 +280,7 @@ private fun LanguageSwitch(modifier: Modifier = Modifier) {
                 label,
                 color = if (on) Gold else Color.White.copy(alpha = 0.6f),
                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
-                fontSize = 14.sp,
+                fontSize = 13.sp,
                 modifier = Modifier
                     .clickable(enabled = !on && activity != null) { activity?.let { LocaleHelper.set(it, tag) } }
                     .padding(4.dp)
@@ -261,14 +304,104 @@ private fun PermissionScreen(onRequest: () -> Unit) {
     }
 }
 
+private enum class Wb(val label: Int, val mode: Int) {
+    AUTO(R.string.wb_auto, CaptureRequest.CONTROL_AWB_MODE_AUTO),
+    DAY(R.string.wb_day, CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT),
+    CLOUDY(R.string.wb_cloudy, CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT),
+    TUNGSTEN(R.string.wb_tungsten, CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT),
+    FLUO(R.string.wb_fluo, CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT)
+}
+
+@OptIn(ExperimentalCamera2Interop::class)
+private fun setWb(cam: Camera, wb: Wb) {
+    runCatching {
+        Camera2CameraControl.from(cam.cameraControl).setCaptureRequestOptions(
+            CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_MODE, wb.mode)
+                .build()
+        )
+    }
+}
+
+private data class Rec(val evIndex: Int?, val zoom: Float?, val wb: Wb)
+
+/** Mevcut kareye göre önerilen kamera ayarları. */
+private fun recommend(cam: Camera?, s: FrameStats?, mode: CoachMode, framing: Framing, template: Template?): Rec {
+    if (cam == null || s == null) return Rec(null, null, Wb.AUTO)
+    val st = cam.cameraInfo.exposureState
+    var ev: Int? = null
+    if (st.isExposureCompensationSupported) {
+        val step = st.exposureCompensationStep.toFloat().coerceAtLeast(0.1f)
+        val cur = st.exposureCompensationIndex
+        val deltaEv = if (mode == CoachMode.MANZARA) {
+            val l = s.land
+            when {
+                l != null && l.skyClip > 0.08f -> -0.7f
+                s.meanLuma < 85f && s.highClipPct < 0.02f -> 0.7f
+                else -> 0f
+            }
+        } else {
+            val f = s.face
+            if (f == null) 0f else (ln(145f / f.luma.coerceAtLeast(5f)) / ln(2f)).coerceIn(-2f, 2f)
+        }
+        val d = if (abs(deltaEv) < 0.3f) 0 else (deltaEv / step).roundToInt()
+        ev = (cur + d).coerceIn(st.exposureCompensationRange.lower, st.exposureCompensationRange.upper)
+    }
+    var zoom: Float? = null
+    val zs = cam.cameraInfo.zoomState.value
+    val spec = Coach.spec(mode, framing, template)
+    val c = Coach.crop(s, template)
+    val face = (if (c != null) s.inCrop(c) else s).face
+    if (zs != null && spec != null && face != null && face.widthFrac > 0.01f) {
+        val target = (spec.minW + spec.maxW) / 2f
+        zoom = (zs.zoomRatio * target / face.widthFrac).coerceIn(zs.minZoomRatio, zs.maxZoomRatio)
+    }
+    val wb = when {
+        s.warmth > 15f -> Wb.TUNGSTEN
+        s.warmth < -12f -> Wb.CLOUDY
+        else -> Wb.AUTO
+    }
+    return Rec(ev, zoom, wb)
+}
+
+@SuppressLint("MissingPermission")
+private fun lastLocation(ctx: Context): Location? {
+    val lm = ctx.getSystemService(LocationManager::class.java) ?: return null
+    return listOf(LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER)
+        .mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+        .maxByOrNull { it.time }
+}
+
+@SuppressLint("MissingPermission")
+private fun requestLocation(ctx: Context, onLoc: (Location) -> Unit) {
+    val lm = ctx.getSystemService(LocationManager::class.java) ?: return
+    if (Build.VERSION.SDK_INT >= 30) {
+        runCatching {
+            lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, ContextCompat.getMainExecutor(ctx)) { l ->
+                if (l != null) onLoc(l)
+            }
+        }
+    }
+}
+
+private fun duration(ctx: Context, minutes: Int): String =
+    if (minutes >= 60) ctx.getString(R.string.dur_hm, minutes / 60, minutes % 60)
+    else ctx.getString(R.string.dur_m, minutes)
+
 @Composable
-private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLight: AutoLight) {
+private fun CoachCamera(
+    mode: CoachMode,
+    voice: Voice,
+    prefs: LightPrefs,
+    autoLight: AutoLight,
+    active: Boolean,
+    onPro: () -> Unit
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember {
         PreviewView(context).apply {
             scaleType = PreviewView.ScaleType.FILL_CENTER
-            // TextureView: yan çevirmede diğer düğmelerin üstüne çizmesin
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
@@ -283,31 +416,46 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
             .setResolutionSelector(ratio43)
             .build()
     }
-    val tilt by rememberTilt()
+    val tilt by rememberTilt(active)
     val currentTilt by rememberUpdatedState(tilt)
     val stabilizer = remember { TipStabilizer() }
     var guidance by remember { mutableStateOf(Guidance(0, emptyList())) }
     var stats by remember { mutableStateOf<FrameStats?>(null) }
     var rawReady by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<Camera?>(null) }
+    var analyzer by remember { mutableStateOf<FrameAnalyzer?>(null) }
 
-    // Görüşme sekmesindeki 5 saniyelik kontrol
+    val kind = when (mode) {
+        CoachMode.KISI -> TemplateKind.PERSON
+        CoachMode.URUN -> TemplateKind.PRODUCT
+        else -> null
+    }
+    var template by rememberSaveable { mutableStateOf<Template?>(null) }
+    val currentTemplate by rememberUpdatedState(template?.takeIf { !it.free && Pro.isPro })
+    var framing by rememberSaveable { mutableStateOf(Framing.YAKIN) }
+    val currentFraming by rememberUpdatedState(framing)
+
     val samples = remember { mutableListOf<Guidance>() }
     var checking by remember { mutableStateOf(false) }
     var checkResult by remember { mutableStateOf<CheckResult?>(null) }
 
     var autoShoot by rememberSaveable { mutableStateOf(false) }
-    var framing by rememberSaveable { mutableStateOf(Framing.YAKIN) }
-    val currentFraming by rememberUpdatedState(framing)
     var voiceOn by rememberSaveable { mutableStateOf(false) }
     var autoLightOn by remember { mutableStateOf(prefs.auto) }
     var showLights by remember { mutableStateOf(false) }
 
+    val hasCamSettings = mode == CoachMode.KISI || mode == CoachMode.MANZARA
+    var showSettings by remember { mutableStateOf(false) }
+    var autoCam by rememberSaveable { mutableStateOf(false) }
+    var autoFix by rememberSaveable { mutableStateOf(false) }
+    var wb by remember { mutableStateOf(Wb.AUTO) }
+
     DisposableEffect(lifecycleOwner) {
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val analysisExecutor = Executors.newSingleThreadExecutor()
-        val analyzer = FrameAnalyzer(mode.needsFace, mode.classify) { s ->
+        val a = FrameAnalyzer(mode.needsFace, mode.classify, mode.landscape) { s ->
             mainExecutor.execute {
-                val raw = Coach.evaluate(mode, s, currentTilt, currentFraming)
+                val raw = Coach.evaluate(mode, s, currentTilt, currentFraming, currentTemplate)
                 rawReady = raw.ready
                 val g = stabilizer.push(raw)
                 guidance = g
@@ -315,6 +463,7 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
                 if (checking) samples += g
             }
         }
+        analyzer = a
 
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
@@ -337,12 +486,12 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
-                .also { it.setAnalyzer(analysisExecutor, analyzer) }
+                .also { it.setAnalyzer(analysisExecutor, a) }
             val selector = if (mode.frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA
             else CameraSelector.DEFAULT_BACK_CAMERA
             try {
                 provider.unbindAll()
-                provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
+                camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis, imageCapture)
             } catch (e: Exception) {
                 Log.e("NaysPic", "Kamera bağlanamadı", e)
             }
@@ -350,14 +499,25 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
 
         onDispose {
             if (providerFuture.isDone) runCatching { providerFuture.get().unbindAll() }
-            analyzer.close()
+            a.close()
             analysisExecutor.shutdown()
             voice.stop()
+            camera = null
         }
     }
 
+    // Şablon oranını analize bildir; şablon değişince önerileri sıfırla
+    LaunchedEffect(currentTemplate, analyzer) {
+        analyzer?.cropAspect = currentTemplate?.let { it.aw to it.ah }
+        stabilizer.reset()
+    }
+
     fun capture() {
-        takePhoto(context, imageCapture, mirror = mode.frontCamera) { ok ->
+        val f = stats?.face?.let { NRect(it.left, it.top, it.right, it.bottom) }
+        takeShot(
+            context, imageCapture, mirror = mode.frontCamera, template = currentTemplate,
+            enhance = autoFix && Pro.isPro, face = f
+        ) { ok ->
             Toast.makeText(
                 context,
                 context.getString(if (ok) R.string.saved else R.string.save_failed),
@@ -366,11 +526,10 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
         }
     }
 
-    // Otomatik çekim: koşullar 1,2 sn uygun kalınca, o anki kare de uygunsa çeker
-    // (grup modunda göz kırpma anına denk gelmemek için)
+    // Otomatik çekim
     val rawReadyNow by rememberUpdatedState(rawReady)
-    LaunchedEffect(guidance.ready, autoShoot) {
-        if (autoShoot && guidance.ready && mode != CoachMode.GORUSME) {
+    LaunchedEffect(guidance.ready, autoShoot, active) {
+        if (active && autoShoot && guidance.ready && mode != CoachMode.GORUSME) {
             delay(1200)
             repeat(20) {
                 if (rawReadyNow) { capture(); return@LaunchedEffect }
@@ -381,8 +540,8 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
 
     // Sesli yönlendirme
     val topTip = guidance.tips.firstOrNull()
-    LaunchedEffect(voiceOn, topTip?.id, guidance.ready) {
-        if (!voiceOn) return@LaunchedEffect
+    LaunchedEffect(voiceOn, active, topTip?.id, guidance.ready) {
+        if (!voiceOn || !active) return@LaunchedEffect
         if (guidance.ready) {
             val shooting = autoShoot && mode != CoachMode.GORUSME
             voice.say(context.getString(if (shooting) R.string.say_shooting else R.string.say_ready))
@@ -396,11 +555,79 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
     }
 
     // Akıllı lambalar
-    LaunchedEffect(autoLightOn) {
-        if (!autoLightOn) return@LaunchedEffect
+    LaunchedEffect(autoLightOn, active) {
+        if (!autoLightOn || !active) return@LaunchedEffect
         while (true) {
             stats?.let { autoLight.step(it, mode) }
             delay(400)
+        }
+    }
+
+    // Otomatik kamera ayarı (Pro): yüze odak/ölçüm, pozlama telafisi
+    val latestStats by rememberUpdatedState(stats)
+    LaunchedEffect(autoCam, active, camera) {
+        val cam = camera
+        if (!autoCam || !active || cam == null || !Pro.isPro || !hasCamSettings) return@LaunchedEffect
+        var tick = 0
+        while (true) {
+            delay(1000)
+            val s = latestStats ?: continue
+            val f = s.face
+            if (f != null && tick % 2 == 0 && previewView.width > 0) {
+                val mp = Mapper(previewView.width.toFloat(), previewView.height.toFloat(), s.imageW, s.imageH, mode.frontCamera)
+                val p = mp.map(f.cx, f.cy)
+                val point = previewView.meteringPointFactory.createPoint(p.x, p.y)
+                runCatching {
+                    cam.cameraControl.startFocusAndMetering(
+                        FocusMeteringAction.Builder(
+                            point,
+                            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB
+                        ).setAutoCancelDuration(3, java.util.concurrent.TimeUnit.SECONDS).build()
+                    )
+                }
+            }
+            val rec = recommend(cam, s, mode, currentFraming, currentTemplate)
+            val cur = cam.cameraInfo.exposureState.exposureCompensationIndex
+            rec.evIndex?.let { target ->
+                if (target != cur) runCatching {
+                    cam.cameraControl.setExposureCompensationIndex(cur + (target - cur).coerceIn(-1, 1))
+                }
+            }
+            tick++
+        }
+    }
+
+    // Altın saat (Manzara)
+    var goldenText by remember { mutableStateOf<String?>(null) }
+    var location by remember { mutableStateOf<Location?>(null) }
+    val locLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) {
+            location = lastLocation(context)
+            if (location == null) requestLocation(context) { location = it }
+        }
+    }
+    val hasLocPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    LaunchedEffect(mode) {
+        if (mode == CoachMode.MANZARA && hasLocPerm) {
+            location = lastLocation(context)
+            if (location == null) requestLocation(context) { location = it }
+        }
+    }
+    LaunchedEffect(location, active) {
+        val loc = location ?: return@LaunchedEffect
+        while (active) {
+            val g = Sun.golden(loc.latitude, loc.longitude)
+            goldenText = when {
+                g == null -> null
+                g.now -> context.getString(R.string.golden_now, duration(context, g.minutes))
+                else -> context.getString(
+                    R.string.golden_next,
+                    DateFormat.getTimeInstance(DateFormat.SHORT, Locale.getDefault()).format(Date(g.atMillis)),
+                    duration(context, g.minutes)
+                )
+            }
+            delay(60_000)
         }
     }
 
@@ -415,41 +642,63 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
-        CoachOverlay(mode, stats, guidance, tilt, framing)
+        CoachOverlay(mode, stats, guidance, tilt, framing, currentTemplate)
 
-        // Üst satır: ses — skor — lambalar
-        Row(
+        // Üst: ses + ayarlar — skor — lambalar
+        Column(
             Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .padding(10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Chip(
-                text = (if (voiceOn) "🔊 " else "🔈 ") + stringResource(R.string.voice),
-                active = voiceOn
-            ) { voiceOn = !voiceOn; if (!voiceOn) voice.stop() }
-
-            Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50)) {
-                val c = when {
-                    guidance.ready -> Green
-                    guidance.score >= 60 -> Amber
-                    else -> Red
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Chip(text = if (voiceOn) "🔊" else "🔈", active = voiceOn) {
+                        voiceOn = !voiceOn; if (!voiceOn) voice.stop()
+                    }
+                    if (hasCamSettings) {
+                        Chip(text = "🎛", active = showSettings || autoCam) {
+                            if (Pro.isPro) showSettings = !showSettings else onPro()
+                        }
+                    }
                 }
-                val count = stats?.faces?.size ?: 0
-                val label = stringResource(R.string.score, guidance.score) +
-                    if (mode == CoachMode.GRUP && count > 0) " · " + stringResource(R.string.group_count, count) else ""
-                Text(
-                    label,
-                    color = c,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                )
+                Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50)) {
+                    val c = when {
+                        guidance.ready -> Green
+                        guidance.score >= 60 -> Amber
+                        else -> Red
+                    }
+                    val count = stats?.faces?.size ?: 0
+                    val label = stringResource(R.string.score, guidance.score) +
+                        if (mode == CoachMode.GRUP && count > 0) " · " + stringResource(R.string.group_count, count) else ""
+                    Text(
+                        label,
+                        color = c,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    )
+                }
+                Chip(text = "💡", active = autoLightOn) { showLights = true }
             }
-
-            Chip(text = "💡 " + stringResource(R.string.lights), active = autoLightOn) { showLights = true }
+            if (mode == CoachMode.MANZARA) {
+                Spacer(Modifier.height(6.dp))
+                val txt = when {
+                    goldenText != null -> goldenText!!
+                    !hasLocPerm -> stringResource(R.string.golden_loc)
+                    else -> null
+                }
+                if (txt != null) {
+                    Chip(text = txt, active = false) {
+                        if (!hasLocPerm) locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    }
+                }
+            }
         }
 
         Column(
@@ -459,7 +708,36 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            if (mode == CoachMode.KISI) {
+            if (showSettings && Pro.isPro && hasCamSettings) {
+                CameraPanel(
+                    camera = camera,
+                    rec = recommend(camera, stats, mode, framing, currentTemplate),
+                    autoCam = autoCam, onAutoCam = { autoCam = it },
+                    autoFix = autoFix, onAutoFix = { autoFix = it },
+                    wb = wb, onWb = { w -> wb = w; camera?.let { setWb(it, w) } },
+                    onClose = { showSettings = false }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+
+            if (kind != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    val selected = template ?: Template.of(kind).first()
+                    Template.of(kind).forEach { t ->
+                        val locked = !t.free && !Pro.isPro
+                        Chip(stringResource(t.label) + if (locked) " 🔒" else "", active = t == selected) {
+                            if (locked) onPro() else template = t
+                        }
+                    }
+                }
+            }
+            if (mode == CoachMode.KISI && currentTemplate?.faceSpec == null) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -530,7 +808,7 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
     }
 
     if (showLights) {
-        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val scope = rememberCoroutineScope()
         LightsDialog(
             prefs = prefs,
             autoOn = autoLightOn,
@@ -548,6 +826,103 @@ private fun CoachCamera(mode: CoachMode, voice: Voice, prefs: LightPrefs, autoLi
     }
 }
 
+/** Pro: kamera ayar paneli — otomatik / elle, önerilen değer işaretli. */
+@Composable
+private fun CameraPanel(
+    camera: Camera?,
+    rec: Rec,
+    autoCam: Boolean, onAutoCam: (Boolean) -> Unit,
+    autoFix: Boolean, onAutoFix: (Boolean) -> Unit,
+    wb: Wb, onWb: (Wb) -> Unit,
+    onClose: () -> Unit
+) {
+    val cam = camera
+    val st = cam?.cameraInfo?.exposureState
+    val zs = cam?.cameraInfo?.zoomState?.value
+    var evIdx by remember(cam) { mutableIntStateOf(st?.exposureCompensationIndex ?: 0) }
+    var zoom by remember(cam) { mutableFloatStateOf(zs?.zoomRatio ?: 1f) }
+    val stepEv = st?.exposureCompensationStep?.toFloat() ?: 0f
+    fun evText(i: Int) = String.format(Locale.US, "%+.1f", i * stepEv)
+    fun zText(z: Float) = String.format(Locale.US, "%.1f", z)
+
+    Surface(color = Color.Black.copy(alpha = 0.75f), shape = RoundedCornerShape(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 380.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.cam_auto), color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = autoCam, onCheckedChange = onAutoCam)
+                TextButton(onClick = onClose) { Text("✕", color = Color.White) }
+            }
+
+            if (st != null && st.isExposureCompensationSupported) {
+                val r = st.exposureCompensationRange
+                Text(
+                    stringResource(R.string.cam_ev, evText(evIdx)) +
+                        (rec.evIndex?.let { "  ·  " + stringResource(R.string.cam_rec, evText(it)) } ?: ""),
+                    color = Color.White, fontSize = 13.sp
+                )
+                Slider(
+                    value = evIdx.toFloat(),
+                    onValueChange = { v ->
+                        evIdx = v.roundToInt()
+                        cam?.cameraControl?.setExposureCompensationIndex(evIdx)
+                    },
+                    valueRange = r.lower.toFloat()..r.upper.toFloat(),
+                    steps = max(0, r.upper - r.lower - 1),
+                    enabled = !autoCam
+                )
+            }
+
+            if (zs != null && zs.maxZoomRatio > zs.minZoomRatio) {
+                Text(
+                    stringResource(R.string.cam_zoom, zText(zoom)) +
+                        (rec.zoom?.let { "  ·  " + stringResource(R.string.cam_rec, zText(it) + "x") } ?: ""),
+                    color = Color.White, fontSize = 13.sp
+                )
+                Slider(
+                    value = zoom,
+                    onValueChange = { v ->
+                        zoom = v
+                        cam?.cameraControl?.setZoomRatio(v)
+                    },
+                    valueRange = zs.minZoomRatio..min(zs.maxZoomRatio, 8f)
+                )
+            }
+
+            Text(stringResource(R.string.cam_wb), color = Color.White, fontSize = 13.sp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Wb.entries.forEach { w ->
+                    val mark = if (w == rec.wb) " ★" else ""
+                    Chip(stringResource(w.label) + mark, active = w == wb) { onWb(w) }
+                }
+            }
+
+            OutlinedButton(onClick = {
+                if (cam == null) return@OutlinedButton
+                rec.evIndex?.let { evIdx = it; runCatching { cam.cameraControl.setExposureCompensationIndex(it) } }
+                rec.zoom?.let { zoom = it; runCatching { cam.cameraControl.setZoomRatio(it) } }
+                onWb(rec.wb)
+            }) { Text(stringResource(R.string.cam_apply), color = Gold) }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.cam_fix), color = Color.White, modifier = Modifier.weight(1f))
+                Switch(checked = autoFix, onCheckedChange = onAutoFix)
+            }
+        }
+    }
+}
+
 @Composable
 private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
     Surface(
@@ -559,6 +934,7 @@ private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
             text,
             color = if (active) Color.Black else Color.White,
             fontSize = 14.sp,
+            maxLines = 1,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
         )
     }
@@ -576,24 +952,70 @@ private class Mapper(w: Float, h: Float, private val imgW: Int, private val imgH
         val x = nx * imgW * scale + ox
         return Offset(if (mirror) width - x else x, ny * imgH * scale + oy)
     }
+
+    fun rect(r: NRect): Rect {
+        val a = map(r.l, r.t)
+        val b = map(r.r, r.b)
+        return Rect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    }
 }
 
 @Composable
-private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance, tilt: Tilt, framing: Framing) {
+private fun CoachOverlay(
+    mode: CoachMode,
+    stats: FrameStats?,
+    guidance: Guidance,
+    tilt: Tilt,
+    framing: Framing,
+    template: Template?
+) {
     Canvas(Modifier.fillMaxSize()) {
-        // Üçler kuralı ızgarası
+        val mp = stats?.let { Mapper(size.width, size.height, it.imageW, it.imageH, mode.frontCamera) }
+        val crop = stats?.let { Coach.crop(it, template) }
+        val cropR: Rect = if (mp != null && crop != null) mp.rect(crop) else Rect(0f, 0f, size.width, size.height)
+
+        // Şablon: kırpma dışını karart, güvenli bölgeleri işaretle
+        if (crop != null && template != null) {
+            val dim = Color.Black.copy(alpha = 0.55f)
+            drawRect(dim, Offset.Zero, GSize(size.width, cropR.top))
+            drawRect(dim, Offset(0f, cropR.bottom), GSize(size.width, size.height - cropR.bottom))
+            drawRect(dim, Offset(0f, cropR.top), GSize(cropR.left, cropR.height))
+            drawRect(dim, Offset(cropR.right, cropR.top), GSize(size.width - cropR.right, cropR.height))
+            if (template.round) {
+                val p = Path().apply {
+                    fillType = PathFillType.EvenOdd
+                    addRect(cropR)
+                    addOval(cropR)
+                }
+                drawPath(p, Color.Black.copy(alpha = 0.4f))
+                drawOval(Gold, cropR.topLeft, cropR.size, style = Stroke(2.dp.toPx()))
+            }
+            if (template.hasSafeZone) {
+                val unsafe = Red.copy(alpha = 0.22f)
+                val th = cropR.height * template.safeTop
+                val bh = cropR.height * template.safeBottom
+                val sw = cropR.width * template.safeSide
+                drawRect(unsafe, cropR.topLeft, GSize(cropR.width, th))
+                drawRect(unsafe, Offset(cropR.left, cropR.bottom - bh), GSize(cropR.width, bh))
+                drawRect(unsafe, Offset(cropR.left, cropR.top + th), GSize(sw, cropR.height - th - bh))
+                drawRect(unsafe, Offset(cropR.right - sw, cropR.top + th), GSize(sw, cropR.height - th - bh))
+            }
+            drawRect(Gold, cropR.topLeft, cropR.size, style = Stroke(2.dp.toPx()))
+        }
+
+        // Üçler kuralı ızgarası (kırpma içinde)
         val grid = Color.White.copy(alpha = 0.30f)
         val thin = 1.dp.toPx()
         for (i in 1..2) {
-            val x = size.width * i / 3f
-            val y = size.height * i / 3f
-            drawLine(grid, Offset(x, 0f), Offset(x, size.height), thin)
-            drawLine(grid, Offset(0f, y), Offset(size.width, y), thin)
+            val x = cropR.left + cropR.width * i / 3f
+            val y = cropR.top + cropR.height * i / 3f
+            drawLine(grid, Offset(x, cropR.top), Offset(x, cropR.bottom), thin)
+            drawLine(grid, Offset(cropR.left, y), Offset(cropR.right, y), thin)
         }
 
         // Su terazisi
         if (abs(tilt.fromVertical) < 70f) {
-            val ok = abs(tilt.roll) < 2f
+            val ok = abs(tilt.roll) < (if (mode == CoachMode.MANZARA) 1.5f else 2f)
             rotate(tilt.roll, pivot = center) {
                 drawLine(
                     if (ok) Green else Amber,
@@ -604,68 +1026,93 @@ private fun CoachOverlay(mode: CoachMode, stats: FrameStats?, guidance: Guidance
             }
         }
 
-        if (stats != null) {
-            val mp = Mapper(size.width, size.height, stats.imageW, stats.imageH, mode.frontCamera)
-            val short = min(stats.imageW, stats.imageH).toFloat()
+        if (stats != null && mp != null) {
+            // Manzara: bulunan ufuk çizgisi
+            stats.land?.horizonY?.let { hy ->
+                val y = mp.map(0f, hy).y
+                drawLine(
+                    Color.White.copy(alpha = 0.8f), Offset(0f, y), Offset(size.width, y), 2.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(24f, 14f))
+                )
+            }
+
+            // Ürün kutusu (şablonlu ürün)
+            val cs = stats.crop
+            if (mode == CoachMode.URUN && crop != null && cs?.box != null) {
+                val b = cs.box
+                val r = mp.rect(
+                    NRect(
+                        crop.l + b.l * crop.w, crop.t + b.t * crop.h,
+                        crop.l + b.r * crop.w, crop.t + b.b * crop.h
+                    )
+                )
+                drawRect(
+                    Color.White, r.topLeft, r.size,
+                    style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)))
+                )
+            }
 
             // Hedef bölge
-            val zone = Coach.target(mode, framing)
+            val spec = Coach.spec(mode, framing, template)
             var zoneCenter: Offset? = null
-            if (zone != null) {
-                val wN = zone.widthShort * short / stats.imageW
-                val hN = zone.widthShort * short * 1.3f / stats.imageH
-                val a = mp.map(zone.cx - wN / 2, zone.cy - hN / 2)
-                val b = mp.map(zone.cx + wN / 2, zone.cy + hN / 2)
-                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
-                val sz = GSize(abs(b.x - a.x), abs(b.y - a.y))
+            if (spec != null) {
+                val c = crop ?: NRect(0f, 0f, 1f, 1f)
+                val cwPx = c.w * stats.imageW
+                val chPx = c.h * stats.imageH
+                val wPx = spec.zone.widthShort * min(cwPx, chPx)
+                val hPx = wPx * 1.3f
+                val cxPx = c.l * stats.imageW + spec.zone.cx * cwPx
+                val cyPx = c.t * stats.imageH + spec.zone.cy * chPx
+                val zr = mp.rect(
+                    NRect(
+                        (cxPx - wPx / 2) / stats.imageW, (cyPx - hPx / 2) / stats.imageH,
+                        (cxPx + wPx / 2) / stats.imageW, (cyPx + hPx / 2) / stats.imageH
+                    )
+                )
                 drawRoundRect(
-                    Gold.copy(alpha = 0.8f), tl, sz,
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(sz.width * 0.35f),
+                    Gold.copy(alpha = 0.8f), zr.topLeft, zr.size,
+                    cornerRadius = CornerRadius(zr.width * 0.35f),
                     style = Stroke(2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 12f)))
                 )
-                zoneCenter = Offset(tl.x + sz.width / 2, tl.y + sz.height / 2)
+                zoneCenter = zr.center
             }
 
             // Yüz kutuları
             val placed = guidance.tips.none { it.id in Coach.placementIds }
             stats.faces.forEach { f ->
-                val a = mp.map(f.left, f.top)
-                val b = mp.map(f.right, f.bottom)
-                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
-                val br = Offset(max(a.x, b.x), max(a.y, b.y))
+                val r = mp.rect(NRect(f.left, f.top, f.right, f.bottom))
                 val color = when (mode) {
                     CoachMode.GRUP -> if ((f.eyesOpen ?: 1f) < 0.4f) Red else Green
                     else -> if (placed) Green else Color.White
                 }
-                drawCorners(tl, br, color)
+                drawCorners(r.topLeft, r.bottomRight, color)
             }
 
             val f = stats.face
             if (f != null && mode != CoachMode.GRUP) {
                 val faceC = mp.map(f.cx, f.cy)
-
-                // Yönlendirme oku: ön kamerada "yüzünü buraya getir", arka kamerada "telefonu bu yöne çevir"
-                if (zoneCenter != null && hypot(zoneCenter.x - faceC.x, zoneCenter.y - faceC.y) > size.minDimension * 0.08f) {
-                    if (mode.frontCamera) drawArrow(faceC, zoneCenter, Gold)
-                    else drawArrow(zoneCenter, zoneCenter + (faceC - zoneCenter) * 0.8f, Gold)
+                val zc = zoneCenter
+                if (zc != null && hypot(zc.x - faceC.x, zc.y - faceC.y) > size.minDimension * 0.08f) {
+                    if (mode.frontCamera) drawArrow(faceC, zc, Gold)
+                    else drawArrow(zc, zc + (faceC - zc) * 0.8f, Gold)
                 }
 
-                // Işık yönü: parlak taraftan yüze doğru ok
+                // Işık yönü
                 val hi = max(max(f.leftLuma, f.rightLuma), 1f)
                 val vx = (f.rightLuma - f.leftLuma) / hi
                 val vy = (f.bottomLuma - f.topLuma) / hi
                 val mag = hypot(vx, vy)
                 if (mag > 0.10f) {
                     val wN = f.right - f.left
-                    val src = mp.map(f.cx + vx / mag * wN * 0.95f, f.cy + vy / mag * wN * 0.95f * stats.imageW / stats.imageH)
-                    val edge = mp.map(f.cx + vx / mag * wN * 0.58f, f.cy + vy / mag * wN * 0.58f * stats.imageW / stats.imageH)
+                    val k = stats.imageW.toFloat() / stats.imageH
+                    val src = mp.map(f.cx + vx / mag * wN * 0.95f, f.cy + vy / mag * wN * 0.95f * k)
+                    val edge = mp.map(f.cx + vx / mag * wN * 0.58f, f.cy + vy / mag * wN * 0.58f * k)
                     drawCircle(Amber, radius = 9.dp.toPx(), center = src)
                     drawArrow(src, edge, Amber)
                 }
             }
         }
 
-        // Her şey uygunsa yeşil çerçeve
         if (guidance.ready) drawRect(Green, style = Stroke(6.dp.toPx()))
     }
 }
@@ -695,22 +1142,4 @@ private fun DrawScope.drawArrow(from: Offset, to: Offset, color: Color) {
         close()
     }
     drawPath(path, color)
-}
-
-private fun takePhoto(context: Context, capture: ImageCapture, mirror: Boolean, onResult: (Boolean) -> Unit) {
-    val name = "NaysPic_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera") // galerinin ana Kamera klasörü
-    }
-    val meta = ImageCapture.Metadata().apply { isReversedHorizontal = mirror }
-    val options = ImageCapture.OutputFileOptions
-        .Builder(context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-        .setMetadata(meta)
-        .build()
-    capture.takePicture(options, ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
-        override fun onImageSaved(output: ImageCapture.OutputFileResults) = onResult(true)
-        override fun onError(exc: ImageCaptureException) = onResult(false)
-    })
 }

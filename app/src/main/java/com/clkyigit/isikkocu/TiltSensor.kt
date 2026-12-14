@@ -17,11 +17,12 @@ import kotlin.math.sqrt
 
 /** Telefonun eğimini (su terazisi) yerçekimi sensöründen okur. */
 @Composable
-fun rememberTilt(): State<Tilt> {
+fun rememberTilt(active: Boolean = true): State<Tilt> {
     val context = LocalContext.current
     val state = remember { mutableStateOf(Tilt()) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(active) {
+        if (!active) return@DisposableEffect onDispose { }
         val sm = context.getSystemService(SensorManager::class.java)
         val sensor = sm.getDefaultSensor(Sensor.TYPE_GRAVITY)
             ?: sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
