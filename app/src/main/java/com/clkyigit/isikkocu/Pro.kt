@@ -131,6 +131,7 @@ object Pro {
         val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(
             listOf(BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build())
         ).build()
+        Leave.expected = true
         client?.launchBillingFlow(activity, params)
         return true
     }

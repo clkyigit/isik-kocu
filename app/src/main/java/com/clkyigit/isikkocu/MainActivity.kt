@@ -10,7 +10,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 
+/** Uygulama kendi açtığı bir ekrana (izin, paylaş, satın alma, fotoğraf seçici) geçerken kapanmasın. */
+object Leave {
+    @Volatile var expected = false
+}
+
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        Leave.expected = false
+    }
+
+    // Kullanıcı uygulamadan çıkınca (ana ekran, son uygulamalar, ekran kapanması) tamamen kapan:
+    // arka planda kamera, sensör, ses ya da lamba döngüsü çalışmaz.
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations && !Leave.expected && !isFinishing) finishAndRemoveTask()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing && !isChangingConfigurations) {
+            android.os.Handler(mainLooper).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.wrap(newBase))
     }
@@ -32,7 +56,7 @@ class MainActivity : ComponentActivity() {
                     tertiary = Gold
                 )
             ) {
-                CoachApp()
+                AppRoot()
             }
         }
     }

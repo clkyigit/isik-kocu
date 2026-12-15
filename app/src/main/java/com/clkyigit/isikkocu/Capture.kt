@@ -87,20 +87,24 @@ private fun cropTo(src: Bitmap, t: Template): Bitmap {
     return out
 }
 
-private fun save(context: Context, bmp: Bitmap): Boolean {
-    val name = "NaysPic_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+private fun save(context: Context, bmp: Bitmap): Boolean = saveJpeg(context, bmp, "NaysPic_") != null
+
+/** JPEG olarak DCIM/Camera'ya kaydeder; bitmap'i geri dönüştürür. */
+fun saveJpeg(context: Context, bmp: Bitmap, prefix: String): android.net.Uri? {
+    val name = prefix + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
     val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, name)
         put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
         put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera")
     }
     val resolver = context.contentResolver
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: run { bmp.recycle(); return null }
     return try {
-        resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) } ?: false
+        val ok = resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) } ?: false
+        if (ok) uri else { resolver.delete(uri, null, null); null }
     } catch (e: Exception) {
         resolver.delete(uri, null, null)
-        false
+        null
     } finally {
         bmp.recycle()
     }

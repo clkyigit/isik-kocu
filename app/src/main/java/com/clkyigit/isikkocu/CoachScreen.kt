@@ -127,7 +127,7 @@ private val Amber = Color(0xFFFFB020)
 private val Red = Color(0xFFFF453A)
 
 @Composable
-fun CoachApp() {
+fun CameraScreen(onBack: () -> Unit, onGallery: () -> Unit) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -136,7 +136,7 @@ fun CoachApp() {
         )
     }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { if (!granted) { Leave.expected = true; launcher.launch(Manifest.permission.CAMERA) } }
 
     // Uygulama arka plandayken sensör, ses, lamba ve kamera döngüleri durur
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -162,7 +162,7 @@ fun CoachApp() {
             .safeDrawingPadding()
     ) {
         if (!granted) {
-            PermissionScreen { launcher.launch(Manifest.permission.CAMERA) }
+            PermissionScreen { Leave.expected = true; launcher.launch(Manifest.permission.CAMERA) }
         } else if (landscape) {
             Row(Modifier.fillMaxSize()) {
                 Column(
@@ -172,6 +172,7 @@ fun CoachApp() {
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.Center
                 ) {
+                    RailItem("← " + stringResource(R.string.home), false, onBack)
                     CoachMode.entries.forEach { m -> RailItem(title(m), m == mode) { select(m) } }
                     Spacer(Modifier.height(8.dp))
                     TopExtras(Modifier.align(Alignment.CenterHorizontally)) { showPro = true }
@@ -181,12 +182,18 @@ fun CoachApp() {
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active) { showPro = true } }
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active, onGallery) { showPro = true } }
                 }
             }
         } else {
             Column(Modifier.fillMaxSize()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "←", color = Color.White, fontSize = 22.sp,
+                        modifier = Modifier
+                            .clickable(onClick = onBack)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
                     ScrollableTabRow(
                         selectedTabIndex = mode.ordinal,
                         containerColor = Color.Black,
@@ -217,7 +224,7 @@ fun CoachApp() {
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active) { showPro = true } }
+                    key(mode) { CoachCamera(mode, voice, prefs, autoLight, active, onGallery) { showPro = true } }
                 }
             }
         }
@@ -253,7 +260,7 @@ private fun RailItem(text: String, selected: Boolean, onClick: () -> Unit) {
 
 /** ★ Pro ve TR | EN */
 @Composable
-private fun TopExtras(modifier: Modifier = Modifier, onPro: () -> Unit) {
+internal fun TopExtras(modifier: Modifier = Modifier, onPro: () -> Unit) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             stringResource(R.string.pro_chip),
@@ -395,6 +402,7 @@ private fun CoachCamera(
     prefs: LightPrefs,
     autoLight: AutoLight,
     active: Boolean,
+    onGallery: () -> Unit,
     onPro: () -> Unit
 ) {
     val context = LocalContext.current
@@ -695,6 +703,7 @@ private fun CoachCamera(
                 }
                 if (txt != null) {
                     Chip(text = txt, active = false) {
+                        if (!hasLocPerm) { Leave.expected = true }
                         if (!hasLocPerm) locLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                     }
                 }
@@ -780,6 +789,7 @@ private fun CoachCamera(
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.auto_shoot), color = Color.White)
                     }
+                    Chip("🖼", active = false, onClick = onGallery)
                     Box(
                         Modifier
                             .size(68.dp)
@@ -924,7 +934,7 @@ private fun CameraPanel(
 }
 
 @Composable
-private fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
+internal fun Chip(text: String, active: Boolean, onClick: () -> Unit) {
     Surface(
         color = if (active) Gold.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f),
         shape = RoundedCornerShape(50),
