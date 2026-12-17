@@ -66,6 +66,7 @@ object Pro {
                 }
             }
             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+            .enableAutoServiceReconnection()
             .build()
         connect()
     }
@@ -119,8 +120,8 @@ object Pro {
                     .build()
             )
         ).build()
-        client?.queryProductDetailsAsync(params) { _, list ->
-            details = list.firstOrNull()
+        client?.queryProductDetailsAsync(params) { _, res ->
+            details = res.productDetailsList.firstOrNull()
             main.post { price = details?.oneTimePurchaseOfferDetails?.formattedPrice }
         }
     }

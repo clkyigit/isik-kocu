@@ -12,7 +12,7 @@ android {
         applicationId = "com.clkyigit.nayspic"
         minSdk = 29
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "1.1"
     }
 
@@ -51,5 +51,5 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
 
     // Pro: tek seferlik satın alma
-    implementation("com.android.billingclient:billing-ktx:7.1.1")
+    implementation("com.android.billingclient:billing-ktx:8.3.0")
 }
