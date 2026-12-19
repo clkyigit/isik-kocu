@@ -320,4 +320,12 @@
     <string name="st_pro">Professional</string>
     <string name="st_vivid">Vivid</string>
     <string name="pro_f10">Popular looks for each platform (Instagram, TikTok, YouTube…)</string>
+    <string name="ai_personal_title">Personal mode (test build)</string>
+    <string name="ai_personal_text">Use your own Gemini API key: no credits, no server. Create it at aistudio.google.com → Get API key; the key\'s project needs billing enabled (paid tier) for image editing. The key is stored only on this phone.</string>
+    <string name="ai_personal_key">Gemini API key</string>
+    <string name="ai_personal_remove">Remove key</string>
+    <string name="ai_personal_on">Using your own Gemini key</string>
+    <string name="ai_personal_change">Change</string>
+    <string name="ai_apply_personal">Apply (your key)</string>
+    <string name="ai_personal_failed">Edit failed: %1$s</string>
 </resources>

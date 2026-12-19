@@ -114,6 +114,14 @@ object Prefs {
     fun proBonusDone(token: String) = prefs?.getBoolean("bonus_" + token.hashCode(), false) == true
     fun setProBonusDone(token: String) { prefs?.edit()?.putBoolean("bonus_" + token.hashCode(), true)?.apply() }
 
+    var geminiKey: String
+        get() = prefs?.getString("gemini_key", "") ?: ""
+        set(v) { prefs?.edit()?.putString("gemini_key", v.trim())?.apply() }
+
+    var geminiModel: String
+        get() = prefs?.getString("gemini_model", "") ?: ""
+        set(v) { prefs?.edit()?.putString("gemini_model", v.trim())?.apply() }
+
     var aiConsent: Boolean
         get() = prefs?.getBoolean("ai_consent", false) == true
         set(v) { prefs?.edit()?.putBoolean("ai_consent", v)?.apply() }

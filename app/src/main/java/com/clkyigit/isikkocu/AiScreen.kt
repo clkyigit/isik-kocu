@@ -94,6 +94,9 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var showReport by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var personal by remember { mutableStateOf(Personal.ready) }
+    var keyEdit by remember { mutableStateOf(!Personal.ready) }
+    var keyText by remember { mutableStateOf(Prefs.geminiKey) }
 
     LaunchedEffect(Unit) {
         val f = withContext(Dispatchers.IO) { prepare() }
@@ -118,7 +121,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
         val s = seg ?: return
         val idx = picked ?: return
         if (!Prefs.aiConsent) { showConsent = true; return }
-        if ((Cloud.credits ?: 0) < 1) { showStore = true; return }
+        if (!personal && (Cloud.credits ?: 0) < 1) { showStore = true; return }
         phase = AiPhase.WORKING
         scope.launch {
             try {
@@ -126,7 +129,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 val crop = withContext(Dispatchers.Default) {
                     Person.scaled(Bitmap.createBitmap(f, region.left, region.top, region.width(), region.height()), 1536)
                 }
-                val edited = Cloud.edit(crop, effect, strong)
+                val edited = if (personal) Personal.edit(crop, effect, strong) else Cloud.edit(crop, effect, strong)
                 val out = withContext(Dispatchers.Default) { Person.composite(f, region, edited, s, idx) }
                 result = out
                 resultPreview = withContext(Dispatchers.Default) {
@@ -136,8 +139,8 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 before = false
                 phase = AiPhase.RESULT
             } catch (e: Exception) {
-                val code = (e as? CloudError)?.code ?: ""
-                message = context.getString(
+                val code = (e as? CloudError)?.code ?: (e.message ?: "")
+                message = if (personal) context.getString(R.string.ai_personal_failed, code) else context.getString(
                     when {
                         "no-credits" in code -> R.string.ai_no_credits
                         "login" in code -> R.string.ai_login_needed
@@ -168,7 +171,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
                 modifier = Modifier.weight(1f), textAlign = TextAlign.Center
             )
-            if (Cloud.signedIn) {
+            if (!personal && Cloud.signedIn) {
                 Chip("💎 " + (Cloud.credits?.toString() ?: "…"), active = false) { showStore = true }
                 Spacer(Modifier.padding(4.dp))
             }
@@ -213,9 +216,40 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 Text(it, color = Color(0xFFFFB020), fontSize = 14.sp)
                 Spacer(Modifier.height(6.dp))
             }
+            if (Personal.enabled) {
+                if (keyEdit) {
+                    Text(stringResource(R.string.ai_personal_title), color = Gold, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.ai_personal_text), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    androidx.compose.material3.OutlinedTextField(
+                        value = keyText,
+                        onValueChange = { keyText = it },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.ai_personal_key)) },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = keyText.isNotBlank(), onClick = {
+                            Prefs.geminiKey = keyText; personal = true; keyEdit = false; message = null
+                        }) { Text(stringResource(R.string.ok)) }
+                        if (Prefs.geminiKey.isNotBlank()) {
+                            OutlinedButton(onClick = { Prefs.geminiKey = ""; keyText = ""; personal = false }) {
+                                Text(stringResource(R.string.ai_personal_remove), color = Color(0xFFFF453A))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                } else if (personal) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("🔑 " + stringResource(R.string.ai_personal_on), color = Gold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { keyEdit = true }) { Text(stringResource(R.string.ai_personal_change), color = Color.White, fontSize = 12.sp) }
+                    }
+                }
+            }
             when {
-                !Cloud.available -> Text(stringResource(R.string.ai_unavailable), color = Color.White)
-                !Cloud.signedIn -> {
+                !personal && !Cloud.available -> Text(stringResource(R.string.ai_unavailable), color = Color.White)
+                !personal && !Cloud.signedIn -> {
                     Text(stringResource(R.string.ai_login_text), color = Color.White, fontSize = 14.sp)
                     Spacer(Modifier.height(8.dp))
                     Button(enabled = !busy && activity != null, onClick = {
@@ -247,11 +281,11 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                     }
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { run() }, enabled = picked != null, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.ai_apply))
+                        Text(stringResource(if (personal) R.string.ai_apply_personal else R.string.ai_apply))
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(stringResource(R.string.ai_note), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
-                    AccountRow(onDelete = { showDelete = true })
+                    if (!personal) AccountRow(onDelete = { showDelete = true })
                 }
                 phase == AiPhase.RESULT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
