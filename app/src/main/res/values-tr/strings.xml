@@ -334,4 +334,11 @@
     <string name="ai_badge_best">EN AVANTAJLI</string>
     <string name="ai_welcome">Hoş geldin! 1 ücretsiz YZ düzenleme kredisi eklendi.</string>
     <string name="ai_login_gift">Google ile giriş yap, 1 YZ düzenleme hediye.</string>
+    <string name="ai_session_failed">Bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene.</string>
+    <string name="ai_link_title">Kredilerin güvende kalsın</string>
+    <string name="ai_link_text">Satın aldığın krediler hesabında saklanır. Google hesabını bağla ki uygulamayı silsen ya da telefon değiştirsen bile kredilerin geri gelsin. Hesabın yalnızca kredilerini saklamak için kullanılır, hiçbir şey paylaşılmaz.</string>
+    <string name="ai_link_ok">Google hesabını bağla</string>
+    <string name="ai_link_short">Google\'ı bağla</string>
+    <string name="ai_guest">Misafir hesap</string>
+    <string name="ai_pro_gift_link">Pro\'nun 10 hediye kredisini almak için Google hesabını bağla.</string>
 </resources>

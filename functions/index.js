@@ -52,6 +52,27 @@ const OPTS = {
   maxInstances: 20,
 };
 
+function isAnonymous(req) {
+  return !!(req.auth && req.auth.token && req.auth.token.firebase &&
+    req.auth.token.firebase.sign_in_provider === "anonymous");
+}
+
+/** Hoş geldin kredisi kötüye kullanımına karşı: aynı IP'den günde en çok 3 yeni hesap */
+async function welcomeAllowed(req) {
+  const ip = (req.rawRequest && (req.rawRequest.headers["x-forwarded-for"] || req.rawRequest.ip)) || "";
+  if (!ip) return true;
+  const day = new Date().toISOString().slice(0, 10);
+  const id = crypto.createHash("sha256").update(String(ip).split(",")[0].trim() + day).digest("hex");
+  const ref = db.doc(`welcomeIps/${id}`);
+  return db.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    const n = (s.exists && s.get("n")) || 0;
+    if (n >= 3) return false;
+    t.set(ref, { n: n + 1, day });
+    return true;
+  });
+}
+
 function uidOf(req) {
   const uid = req.auth && req.auth.uid;
   if (!uid) throw new HttpsError("unauthenticated", "login-required");
@@ -69,17 +90,22 @@ const WELCOME_CREDITS = 1;
 exports.balance = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
   const ref = db.doc(`users/${uid}`);
-  // İlk girişte hoş geldin kredisi (hesap başına bir kez)
-  const welcome = await db.runTransaction(async (t) => {
-    const s = await t.get(ref);
-    if (s.exists) return false;
-    t.set(ref, {
-      credits: WELCOME_CREDITS,
-      welcomeGiven: true,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+  // İlk açılışta hoş geldin kredisi (hesap başına bir kez)
+  const exists = (await ref.get()).exists;
+  let welcome = false;
+  if (!exists) {
+    const give = await welcomeAllowed(req);
+    welcome = await db.runTransaction(async (t) => {
+      const s = await t.get(ref);
+      if (s.exists) return false;
+      t.set(ref, {
+        credits: give ? WELCOME_CREDITS : 0,
+        welcomeGiven: give,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      return give;
     });
-    return true;
-  });
+  }
   return { credits: await credits(uid), welcome };
 });
 
@@ -138,6 +164,8 @@ exports.aiEdit = onCall(OPTS, async (req) => {
 
 exports.redeem = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
+  // Satın alınan krediler kaybolmasın diye yalnızca Google hesabı bağlı kullanıcıya yüklenir
+  if (isAnonymous(req)) throw new HttpsError("failed-precondition", "link-required");
   const { productId, token } = req.data || {};
   if (!PRODUCTS[productId] || typeof token !== "string" || token.length < 10) {
     throw new HttpsError("invalid-argument", "product");
@@ -168,6 +196,38 @@ exports.redeem = onCall(OPTS, async (req) => {
     return true;
   });
   return { granted, credits: await credits(uid) };
+});
+
+/**
+ * Misafir hesap, zaten var olan bir Google hesabına geçerken kalan kredileri taşır.
+ * fromToken: misafir hesabın kimlik jetonu (sahipliğini kanıtlar).
+ */
+exports.merge = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  if (isAnonymous(req)) throw new HttpsError("failed-precondition", "link-required");
+  const { fromToken } = req.data || {};
+  if (typeof fromToken !== "string") throw new HttpsError("invalid-argument", "token");
+  let decoded;
+  try {
+    decoded = await admin.auth().verifyIdToken(fromToken);
+  } catch (e) {
+    throw new HttpsError("permission-denied", "bad-token");
+  }
+  if (decoded.firebase.sign_in_provider !== "anonymous" || decoded.uid === uid) return { credits: await credits(uid) };
+  const from = db.doc(`users/${decoded.uid}`);
+  const to = db.doc(`users/${uid}`);
+  await db.runTransaction(async (t) => {
+    const a = await t.get(from);
+    const b = await t.get(to);
+    const moved = (a.exists && a.get("credits")) || 0;
+    if (moved > 0) {
+      const c = (b.exists && b.get("credits")) || 0;
+      t.set(to, { credits: c + moved, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    }
+    if (a.exists) t.delete(from);
+  });
+  await admin.auth().deleteUser(decoded.uid).catch(() => {});
+  return { credits: await credits(uid) };
 });
 
 exports.report = onCall(OPTS, async (req) => {

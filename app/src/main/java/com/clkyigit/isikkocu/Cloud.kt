@@ -77,10 +77,27 @@ object Cloud {
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(factory)
         }.onFailure { Log.w("NaysPicCloud", "App Check", it) }
         val u = FirebaseAuth.getInstance().currentUser
-        user = u?.email ?: u?.uid
+        user = u?.email
+        linkedState = u != null && !u.isAnonymous
     }
 
     val signedIn get() = available && FirebaseAuth.getInstance().currentUser != null
+
+    /** Google hesabı bağlı mı (misafir değil) */
+    var linkedState by mutableStateOf(false)
+        private set
+    val linked get() = signedIn && linkedState
+
+    /** YZ ekranı açılınca: hesap yoksa görünmez (misafir) hesap oluşturur. */
+    suspend fun ensureSession() {
+        if (!available) return
+        if (FirebaseAuth.getInstance().currentUser == null) {
+            FirebaseAuth.getInstance().signInAnonymously().await()
+            linkedState = false
+            user = null
+        }
+        refreshBalance()
+    }
 
     private fun functions() = FirebaseFunctions.getInstance(REGION)
 
@@ -93,8 +110,7 @@ object Cloud {
         }
     }
 
-    /** Google ile giriş (Credential Manager). */
-    suspend fun signIn(activity: Activity) {
+    private suspend fun googleCredential(activity: Activity): com.google.firebase.auth.AuthCredential {
         val ctx = activity.applicationContext
         val id = ctx.resources.getIdentifier("default_web_client_id", "string", ctx.packageName)
         if (id == 0) throw CloudError("no-client-id")
@@ -110,9 +126,31 @@ object Cloud {
         if (cred !is CustomCredential || cred.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             throw CloudError("bad-credential")
         }
-        val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-        val auth = FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
-        user = auth.user?.email ?: auth.user?.uid
+        return GoogleAuthProvider.getCredential(GoogleIdTokenCredential.createFrom(cred.data).idToken, null)
+    }
+
+    /**
+     * Misafir hesabı Google hesabına bağlar (krediler aynı hesapta kalır).
+     * Bu Google hesabı daha önce kullanılmışsa o hesaba geçer ve misafirdeki krediler taşınır.
+     */
+    suspend fun linkGoogle(activity: Activity) {
+        val auth = FirebaseAuth.getInstance()
+        val credential = googleCredential(activity)
+        val current = auth.currentUser
+        if (current == null) {
+            auth.signInWithCredential(credential).await()
+        } else if (current.isAnonymous) {
+            try {
+                current.linkWithCredential(credential).await()
+            } catch (e: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+                val oldToken = current.getIdToken(false).await().token
+                auth.signInWithCredential(credential).await()
+                if (oldToken != null) runCatching { call("merge", mapOf("fromToken" to oldToken)) }
+            }
+        }
+        val u = auth.currentUser
+        user = u?.email
+        linkedState = u != null && !u.isAnonymous
         refreshBalance()
         Credits.processPending()
     }
@@ -122,6 +160,7 @@ object Cloud {
         FirebaseAuth.getInstance().signOut()
         user = null
         credits = null
+        linkedState = false
     }
 
     suspend fun deleteAccount() {

@@ -77,7 +77,8 @@ object Credits {
     }
 
     private fun process(list: List<Purchase>) {
-        if (!Cloud.signedIn) return
+        // Yalnızca Google hesabı bağlıysa: krediler hesapta güvende kalsın
+        if (!Cloud.linked) return
         list.filter { it.purchaseState == Purchase.PurchaseState.PURCHASED }.forEach { p ->
             val product = p.products.firstOrNull() ?: return@forEach
             val isCredit = product in ids

@@ -334,4 +334,11 @@
     <string name="ai_badge_best">BEST VALUE</string>
     <string name="ai_welcome">Welcome! 1 free AI edit credit added.</string>
     <string name="ai_login_gift">Sign in with Google and get 1 free AI edit.</string>
+    <string name="ai_session_failed">Couldn\'t connect. Check your internet connection and try again.</string>
+    <string name="ai_link_title">Keep your credits safe</string>
+    <string name="ai_link_text">Credits you buy are stored in your account. Link your Google account so they come back even if you delete the app or switch phones. We only use your account to keep your credits; nothing is posted.</string>
+    <string name="ai_link_ok">Link Google account</string>
+    <string name="ai_link_short">Link Google</string>
+    <string name="ai_guest">Guest account</string>
+    <string name="ai_pro_gift_link">Link your Google account to receive Pro\'s 10 gift credits.</string>
 </resources>

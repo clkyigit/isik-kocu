@@ -95,6 +95,21 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var showReport by remember { mutableStateOf(false) }
     var showDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var sessionFailed by remember { mutableStateOf(false) }
+    var showLink by remember { mutableStateOf(false) }
+    var pendingPack by remember { mutableStateOf<String?>(null) }
+
+    fun link() {
+        val a = activity ?: return
+        busy = true
+        scope.launch {
+            val ok = runCatching { Cloud.linkGoogle(a) }.isSuccess
+            busy = false
+            if (!ok) { message = context.getString(R.string.ai_login_failed); return@launch }
+            pendingPack?.let { id -> if (!Credits.buy(a, id)) message = context.getString(R.string.pro_unavailable) }
+            pendingPack = null
+        }
+    }
     var personal by remember { mutableStateOf(Personal.ready) }
     var keyEdit by remember { mutableStateOf(!Personal.ready) }
     var keyText by remember { mutableStateOf(Prefs.geminiKey) }
@@ -120,7 +135,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
             picked = if (s.subjects.size == 1) 0 else null
             phase = AiPhase.PICK
         }
-        Cloud.refreshBalance()
+        if (!Personal.ready) runCatching { Cloud.ensureSession() }.onFailure { sessionFailed = true }
     }
 
     LaunchedEffect(Cloud.welcome) {
@@ -281,17 +296,19 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
             when {
                 !personal && !Cloud.available -> Text(stringResource(R.string.ai_unavailable), color = Color.White)
                 !personal && !Cloud.signedIn -> {
-                    Text("🎁 " + stringResource(R.string.ai_login_gift), color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                    Text(stringResource(R.string.ai_login_text), color = Color.White, fontSize = 14.sp)
-                    Spacer(Modifier.height(8.dp))
-                    Button(enabled = !busy && activity != null, onClick = {
-                        busy = true
-                        scope.launch {
-                            runCatching { Cloud.signIn(activity!!) }
-                                .onFailure { message = context.getString(R.string.ai_login_failed) }
-                            busy = false
-                        }
-                    }) { Text(stringResource(R.string.ai_login)) }
+                    if (sessionFailed) {
+                        Text(stringResource(R.string.ai_session_failed), color = Color.White, fontSize = 14.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Button(enabled = !busy, onClick = {
+                            busy = true; sessionFailed = false
+                            scope.launch {
+                                runCatching { Cloud.ensureSession() }.onFailure { sessionFailed = true }
+                                busy = false
+                            }
+                        }) { Text(stringResource(R.string.ai_again)) }
+                    } else {
+                        CircularProgressIndicator(color = Gold)
+                    }
                 }
                 phase == AiPhase.PICK -> {
                     Text(
@@ -317,7 +334,11 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(stringResource(R.string.ai_note), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
-                    if (!personal) AccountRow(onDelete = { showDelete = true })
+                    if (!personal && Pro.isPro && !Cloud.linked) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("🎁 " + stringResource(R.string.ai_pro_gift_link), color = Gold, fontSize = 13.sp)
+                    }
+                    if (!personal) AccountRow(onLink = { showLink = true }, onDelete = { showDelete = true })
                 }
                 phase == AiPhase.RESULT -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -368,8 +389,9 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         OutlinedButton(
                             onClick = {
                                 val a = activity ?: return@OutlinedButton
-                                if (!Credits.buy(a, p.id)) message = context.getString(R.string.pro_unavailable)
                                 showStore = false
+                                if (!Cloud.linked) { pendingPack = p.id; showLink = true }
+                                else if (!Credits.buy(a, p.id)) message = context.getString(R.string.pro_unavailable)
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -390,6 +412,17 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 }
             },
             confirmButton = { TextButton(onClick = { showStore = false }) { Text(stringResource(R.string.ok)) } }
+        )
+    }
+    if (showLink) {
+        AlertDialog(
+            onDismissRequest = { showLink = false; pendingPack = null },
+            title = { Text(stringResource(R.string.ai_link_title)) },
+            text = { Text(stringResource(R.string.ai_link_text)) },
+            confirmButton = {
+                Button(enabled = !busy, onClick = { showLink = false; link() }) { Text(stringResource(R.string.ai_link_ok)) }
+            },
+            dismissButton = { TextButton(onClick = { showLink = false; pendingPack = null }) { Text(stringResource(R.string.cancel)) } }
         )
     }
     if (showReport) {
@@ -433,11 +466,17 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
 }
 
 @Composable
-private fun AccountRow(onDelete: () -> Unit) {
+private fun AccountRow(onLink: () -> Unit, onDelete: () -> Unit) {
+    if (!Cloud.signedIn) return
     Spacer(Modifier.height(10.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(Cloud.user ?: "", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.weight(1f))
-        TextButton(onClick = { Cloud.signOut() }) { Text(stringResource(R.string.ai_logout), color = Color.White, fontSize = 12.sp) }
+        if (Cloud.linked) {
+            Text(Cloud.user ?: "", color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = { Cloud.signOut() }) { Text(stringResource(R.string.ai_logout), color = Color.White, fontSize = 12.sp) }
+        } else {
+            Text(stringResource(R.string.ai_guest), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onLink) { Text(stringResource(R.string.ai_link_short), color = Gold, fontSize = 12.sp) }
+        }
         TextButton(onClick = onDelete) { Text(stringResource(R.string.ai_delete), color = Color(0xFFFF453A), fontSize = 12.sp) }
     }
 }
