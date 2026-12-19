@@ -243,6 +243,16 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         Toast.makeText(context, context.getString(R.string.ai_copied), Toast.LENGTH_SHORT).show()
                     }) { Text(stringResource(R.string.ai_copy), color = Color.White, fontSize = 12.sp) }
                 }
+                Cloud.lastError?.let { err ->
+                    Text("Hata: " + err.take(300), color = Color(0xFFFF6B6B), fontSize = 11.sp)
+                    Row {
+                        TextButton(onClick = {
+                            clip.setText(androidx.compose.ui.text.AnnotatedString(err))
+                            Toast.makeText(context, context.getString(R.string.ai_copied), Toast.LENGTH_SHORT).show()
+                        }) { Text(stringResource(R.string.ai_copy), color = Color.White, fontSize = 12.sp) }
+                        TextButton(onClick = { scope.launch { runCatching { Cloud.ensureSession() }.onFailure { Cloud.lastError = "auth: " + it.message } } }) { Text("↻", color = Color.White, fontSize = 12.sp) }
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
             }
             message?.takeIf { phase == AiPhase.PICK }?.let {

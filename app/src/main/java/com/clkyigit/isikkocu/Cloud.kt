@@ -66,6 +66,8 @@ object Cloud {
 
     /** Test APK: App Check hata ayıklama jetonu (Firebase > App Check > Hata ayıklama jetonları'na eklenir) */
     var debugToken by mutableStateOf<String?>(null)
+    /** Test sürümünde son sunucu hatası (tanı için). */
+    var lastError by mutableStateOf<String?>(null)
         private set
 
     private fun prepareDebugToken(context: Context): String {
@@ -122,7 +124,13 @@ object Cloud {
             val r = functions().getHttpsCallable(name).withTimeout(timeoutSec, TimeUnit.SECONDS).call(data).await()
             return r.getData() as? Map<*, *> ?: emptyMap<String, Any>()
         } catch (e: FirebaseFunctionsException) {
+            lastError = "$name: ${e.code.name} ${e.message ?: ""} ${e.details ?: ""}".trim()
             throw CloudError(e.message ?: e.code.name)
+        } catch (e: CloudError) {
+            throw e
+        } catch (e: Exception) {
+            lastError = "$name: ${e.javaClass.simpleName} ${e.message ?: ""}".trim()
+            throw e
         }
     }
 
@@ -226,6 +234,7 @@ object Cloud {
         if (!signedIn) return
         runCatching { call("balance", emptyMap()) }
             .onSuccess { r ->
+                lastError = null
                 (r["credits"] as? Number)?.toInt()?.let { credits = it }
                 if (r["welcome"] == true) welcome = true
             }
