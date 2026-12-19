@@ -311,7 +311,7 @@
     <string name="sh_not_installed">Uygulama yüklü değil; paylaşacağın yeri seç.</string>
     <string name="sh_pro_note">Pro: her platforma hazır boyutta fotoğraf, doğrudan uygulamaya gönderim.</string>
     <string name="pro_f9">Sosyal medya paylaşımı: Instagram, TikTok, Facebook, X, LinkedIn, YouTube için hazır boyut</string>
-    <string name="st_title">Popüler görünüm (★ = bu platformda en çok beğenilen)</string>
+    <string name="st_title">Popüler ayarlar</string>
     <string name="st_original">Orijinal</string>
     <string name="st_airy">Aydınlık &amp; yumuşak</string>
     <string name="st_film">Film</string>

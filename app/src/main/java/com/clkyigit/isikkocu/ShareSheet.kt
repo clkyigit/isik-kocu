@@ -128,9 +128,8 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val rec = Style.recommended(platform)
                         Style.entries.forEach { st ->
-                            Chip(stringResource(st.label) + if (st == rec && st != Style.ORIGINAL) " ★" else "", active = st == style) { style = st }
+                            Chip(stringResource(st.label), active = st == style) { style = st }
                         }
                     }
                 }
