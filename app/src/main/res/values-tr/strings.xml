@@ -309,7 +309,6 @@
     <string name="sh_fit">Tamamı (bulanık kenar)</string>
     <string name="sh_saved_yt">Kapak galerine kaydedildi. YouTube Studio\'da özel kapak olarak seç.</string>
     <string name="sh_not_installed">Uygulama yüklü değil; paylaşacağın yeri seç.</string>
-    <string name="sh_ai_note">✨ Bu fotoğraf YZ ile düzenlendi. Dosyaya \"YZ ile düzenlendi\" bilgisi eklendi; Instagram ve TikTok gibi platformlar bunu gösterebilir. Paylaşırken platformun YZ etiketini de aç.</string>
     <string name="sh_pro_note">Pro: her platforma hazır boyutta fotoğraf, doğrudan uygulamaya gönderim.</string>
     <string name="pro_f9">Sosyal medya paylaşımı: Instagram, TikTok, Facebook, X, LinkedIn, YouTube için hazır boyut</string>
 </resources>

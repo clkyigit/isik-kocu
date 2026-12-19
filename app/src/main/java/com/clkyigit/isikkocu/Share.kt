@@ -134,43 +134,10 @@ object SocialShare {
         return false
     }
 
-    fun encodeJpeg(bmp: Bitmap, ai: Boolean): ByteArray {
+    @Suppress("UNUSED_PARAMETER")
+    fun encodeJpeg(bmp: Bitmap, ai: Boolean = false): ByteArray {
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.JPEG, 95, out)
-        val bytes = out.toByteArray()
-        return if (ai) AiLabel.insert(bytes) else bytes
-    }
-}
-
-/**
- * YZ ile düzenlenen fotoğraflara IPTC "dijital kaynak türü" bilgisini (XMP) yazar.
- * Instagram, Facebook ve TikTok bu bilgiyi okuyup "YZ bilgisi" etiketini gösterebilir.
- */
-object AiLabel {
-    private const val NS = "http://ns.adobe.com/xap/1.0/\u0000"
-    private const val XMP =
-        "<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>" +
-            "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\"><rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">" +
-            "<rdf:Description rdf:about=\"\" xmlns:Iptc4xmpExt=\"http://iptc.org/std/Iptc4xmpExt/2008-02-29/\" " +
-            "xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\" " +
-            "Iptc4xmpExt:DigitalSourceType=\"http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia\" " +
-            "xmp:CreatorTool=\"NaysPic (AI edit)\"/></rdf:RDF></x:xmpmeta><?xpacket end=\"w\"?>"
-
-    fun insert(jpeg: ByteArray): ByteArray {
-        if (jpeg.size < 4 || jpeg[0] != 0xFF.toByte() || jpeg[1] != 0xD8.toByte()) return jpeg
-        // JFIF (APP0) varsa ondan sonra ekle
-        var pos = 2
-        if (jpeg[2] == 0xFF.toByte() && jpeg[3] == 0xE0.toByte()) {
-            val len = ((jpeg[4].toInt() and 0xFF) shl 8) or (jpeg[5].toInt() and 0xFF)
-            pos = 4 + len
-        }
-        val payload = (NS + XMP).toByteArray(Charsets.UTF_8)
-        val segLen = payload.size + 2
-        if (segLen > 0xFFFF) return jpeg
-        val seg = ByteArray(4 + payload.size)
-        seg[0] = 0xFF.toByte(); seg[1] = 0xE1.toByte()
-        seg[2] = (segLen shr 8).toByte(); seg[3] = (segLen and 0xFF).toByte()
-        System.arraycopy(payload, 0, seg, 4, payload.size)
-        return jpeg.copyOfRange(0, pos) + seg + jpeg.copyOfRange(pos, jpeg.size)
+        return out.toByteArray()
     }
 }

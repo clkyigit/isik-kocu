@@ -127,10 +127,6 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
                     if (pv == null) CircularProgressIndicator(color = Gold)
                     else Image(pv.asImageBitmap(), null, Modifier.fillMaxWidth().height(240.dp), contentScale = ContentScale.Fit)
                 }
-                if (shot.isAi) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(stringResource(R.string.sh_ai_note), fontSize = 12.sp)
-                }
                 if (!Pro.isPro) {
                     Spacer(Modifier.height(8.dp))
                     Text(stringResource(R.string.sh_pro_note), fontSize = 12.sp)

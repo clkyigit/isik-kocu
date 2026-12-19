@@ -309,7 +309,6 @@
     <string name="sh_fit">Whole photo, blurred edges</string>
     <string name="sh_saved_yt">Thumbnail saved to your gallery. Choose it in YouTube Studio as the custom thumbnail.</string>
     <string name="sh_not_installed">The app isn\'t installed; choose where to share.</string>
-    <string name="sh_ai_note">✨ This photo was edited with AI. An \"AI-edited\" tag is embedded in the file; platforms like Instagram and TikTok may show it. Also turn on the platform\'s AI label when posting.</string>
     <string name="sh_pro_note">Pro: ready-sized photos for each platform, sent straight to the app.</string>
     <string name="pro_f9">Social media sharing: ready sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube</string>
 </resources>
