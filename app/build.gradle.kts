@@ -22,6 +22,16 @@ android {
         versionName = "1.2"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            // Sabit test anahtarı: her test APK'sı öncekinin üzerine kurulabilir (veriler silinmez)
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
