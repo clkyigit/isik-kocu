@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "821056263129",
+    "project_id": "nayspic",
+    "storage_bucket": "nayspic.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:821056263129:android:c17ebf7170ddb42486bfc8",
+        "android_client_info": {
+          "package_name": "com.clkyigit.nayspic"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "821056263129-n0946ctu7mo4068opo1rkeg53lmb0spb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.clkyigit.nayspic",
+            "certificate_hash": "5ddfa32150174c17f0cc752db33899fa14a630f3"
+          }
+        },
+        {
+          "client_id": "821056263129-27lpne9k6jg35n5i2r3mb6ql9is055ic.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCYvTGN76HSTdT6JSlJORRZkZB7zG-rNnE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "821056263129-27lpne9k6jg35n5i2r3mb6ql9is055ic.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

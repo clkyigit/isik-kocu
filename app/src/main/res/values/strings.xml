@@ -355,4 +355,7 @@
     <string name="acc_err_weak">Password must be at least 6 characters.</string>
     <string name="acc_err_email">Enter a valid email address.</string>
     <string name="acc_err_login">Email or password is incorrect.</string>
+    <string name="ai_debug_token">Test build: add this token in Firebase → App Check → Apps → ⋮ → Manage debug tokens</string>
+    <string name="ai_copy">Copy</string>
+    <string name="ai_copied">Copied</string>
 </resources>

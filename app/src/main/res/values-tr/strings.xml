@@ -355,4 +355,7 @@
     <string name="acc_err_weak">Şifre en az 6 karakter olmalı.</string>
     <string name="acc_err_email">Geçerli bir e-posta adresi gir.</string>
     <string name="acc_err_login">E-posta ya da şifre hatalı.</string>
+    <string name="ai_debug_token">Test sürümü: bu jetonu Firebase → App Check → Apps → ⋮ → Manage debug tokens bölümüne ekle</string>
+    <string name="ai_copy">Kopyala</string>
+    <string name="ai_copied">Kopyalandı</string>
 </resources>

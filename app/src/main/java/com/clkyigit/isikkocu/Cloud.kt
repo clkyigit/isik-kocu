@@ -64,10 +64,26 @@ object Cloud {
 
     private var appCtx: Context? = null
 
+    /** Test APK: App Check hata ayıklama jetonu (Firebase > App Check > Hata ayıklama jetonları'na eklenir) */
+    var debugToken by mutableStateOf<String?>(null)
+        private set
+
+    private fun prepareDebugToken(context: Context): String {
+        val app = FirebaseApp.getInstance()
+        val prefs = context.getSharedPreferences(
+            "com.google.firebase.appcheck.debug.store." + app.persistenceKey, Context.MODE_PRIVATE
+        )
+        val key = "com.google.firebase.appcheck.debug.DEBUG_SECRET"
+        return prefs.getString(key, null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString(key, it).commit()
+        }
+    }
+
     fun init(context: Context) {
         appCtx = context.applicationContext
         available = runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
         if (!available) return
+        if (BuildConfig.DEBUG) runCatching { debugToken = prepareDebugToken(context) }
         runCatching {
             val factory: AppCheckProviderFactory = if (BuildConfig.DEBUG) {
                 // Test sürümü: debug sağlayıcı (token'ı Firebase konsolunda kaydet)

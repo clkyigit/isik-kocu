@@ -233,6 +233,18 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 .verticalScroll(rememberScrollState())
                 .padding(12.dp)
         ) {
+            Cloud.debugToken?.let { tok ->
+                val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+                Text(stringResource(R.string.ai_debug_token), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(tok, color = Gold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = {
+                        clip.setText(androidx.compose.ui.text.AnnotatedString(tok))
+                        Toast.makeText(context, context.getString(R.string.ai_copied), Toast.LENGTH_SHORT).show()
+                    }) { Text(stringResource(R.string.ai_copy), color = Color.White, fontSize = 12.sp) }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
             message?.takeIf { phase == AiPhase.PICK }?.let {
                 Text(it, color = Color(0xFFFFB020), fontSize = 14.sp)
                 Spacer(Modifier.height(6.dp))
