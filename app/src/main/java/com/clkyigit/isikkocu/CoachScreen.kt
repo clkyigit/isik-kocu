@@ -277,11 +277,11 @@ internal fun TopExtras(modifier: Modifier = Modifier, onPro: () -> Unit) {
 
 @Composable
 private fun LanguageSwitch(modifier: Modifier = Modifier) {
-    val activity = LocalContext.current as? android.app.Activity
+    val activity = LocalContext.current.findActivity()
     val current = LocalConfiguration.current.locales[0].language
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         listOf("tr" to "TR", "en" to "EN").forEachIndexed { i, (tag, label) ->
-            if (i > 0) Text(" | ", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
+            if (i > 0) Text("|", color = Color.White.copy(alpha = 0.4f), fontSize = 13.sp)
             val on = if (tag == "tr") current == "tr" else current != "tr"
             Text(
                 label,
@@ -290,7 +290,7 @@ private fun LanguageSwitch(modifier: Modifier = Modifier) {
                 fontSize = 13.sp,
                 modifier = Modifier
                     .clickable(enabled = !on && activity != null) { activity?.let { LocaleHelper.set(it, tag) } }
-                    .padding(4.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp)
             )
         }
     }
