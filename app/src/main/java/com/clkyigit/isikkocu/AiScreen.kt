@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -105,7 +106,13 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
         val small = withContext(Dispatchers.Default) {
             Person.scaled(f, 1024).let { if (it === f) f.copy(Bitmap.Config.ARGB_8888, false) else it }
         }
-        val s = runCatching { Person.segment(small) }.getOrNull()
+        // Kişi tanıma modeli ilk kullanımda indirilir; hazır olana kadar birkaç kez dene
+        var s: Segmented? = null
+        for (attempt in 0 until 6) {
+            s = runCatching { Person.segment(small) }.getOrNull()
+            if (s != null) break
+            delay(2500)
+        }
         seg = s
         if (s == null || s.subjects.isEmpty()) {
             phase = AiPhase.FAILED; message = context.getString(R.string.ai_no_person)
@@ -140,7 +147,10 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 phase = AiPhase.RESULT
             } catch (e: Exception) {
                 val code = (e as? CloudError)?.code ?: (e.message ?: "")
-                message = if (personal) context.getString(R.string.ai_personal_failed, code) else context.getString(
+                message = if (personal) {
+                    if ("quota" in code.lowercase() || "limit: 0" in code || "RESOURCE_EXHAUSTED" in code) context.getString(R.string.ai_personal_quota)
+                    else context.getString(R.string.ai_personal_failed, code.lineSequence().first().take(160))
+                } else context.getString(
                     when {
                         "no-credits" in code -> R.string.ai_no_credits
                         "login" in code -> R.string.ai_login_needed

@@ -21,24 +21,6 @@ class MainActivity : ComponentActivity() {
         Leave.expected = false
     }
 
-    // Kullanıcı uygulamadan çıkınca (ana ekran, son uygulamalar, ekran kapanması) tamamen kapan:
-    // arka planda kamera, sensör, ses ya da lamba döngüsü çalışmaz.
-    override fun onStop() {
-        super.onStop()
-        if (!isChangingConfigurations && !Leave.expected && !isFinishing) finishAndRemoveTask()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        if (isFinishing && !isChangingConfigurations) {
-            android.os.Handler(mainLooper).postDelayed({ android.os.Process.killProcess(android.os.Process.myPid()) }, 300)
-        }
-    }
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleHelper.wrap(newBase))
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.appContext = applicationContext

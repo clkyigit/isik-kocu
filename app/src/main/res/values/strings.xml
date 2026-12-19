@@ -328,4 +328,5 @@
     <string name="ai_personal_change">Change</string>
     <string name="ai_apply_personal">Apply (your key)</string>
     <string name="ai_personal_failed">Edit failed: %1$s</string>
+    <string name="ai_personal_quota">Your key\'s project has no billing yet (the free tier allows 0 image edits). In AI Studio open Get API key → your project → Set up billing (paid tier), then try again.</string>
 </resources>
