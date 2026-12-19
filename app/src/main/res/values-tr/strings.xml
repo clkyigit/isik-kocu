@@ -358,4 +358,7 @@
     <string name="ai_debug_token">Test sürümü: bu jetonu Firebase → App Check → Apps → ⋮ → Manage debug tokens bölümüne ekle</string>
     <string name="ai_copy">Kopyala</string>
     <string name="ai_copied">Kopyalandı</string>
+    <string name="ai_tab_body">⚖️ Kilo</string>
+    <string name="ai_tab_height">📏 Boy</string>
+    <string name="ai_subtle">Değişim doğal ve göze batmayan düzeyde yapılır.</string>
 </resources>

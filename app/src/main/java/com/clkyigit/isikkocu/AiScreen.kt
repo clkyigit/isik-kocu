@@ -36,6 +36,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,7 +87,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var seg by remember { mutableStateOf<Segmented?>(null) }
     var picked by remember { mutableStateOf<Int?>(null) }
     var effect by remember { mutableStateOf(AiEffect.SLIM) }
-    var strong by remember { mutableStateOf(false) }
+    val strong = false // her zaman doğal, göze batmayan değişim
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var resultPreview by remember { mutableStateOf<Bitmap?>(null) }
     var before by remember { mutableStateOf(false) }
@@ -326,19 +328,28 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         stringResource(if (picked == null) R.string.ai_pick else R.string.ai_picked),
                         color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp
                     )
+                    TabRow(
+                        selectedTabIndex = if (effect.height) 1 else 0,
+                        containerColor = Color.Transparent,
+                        contentColor = Gold,
+                        modifier = Modifier.padding(top = 6.dp)
+                    ) {
+                        Tab(selected = !effect.height, onClick = { if (effect.height) effect = AiEffect.SLIM },
+                            text = { Text(stringResource(R.string.ai_tab_body)) })
+                        Tab(selected = effect.height, onClick = { if (!effect.height) effect = AiEffect.TALL },
+                            text = { Text(stringResource(R.string.ai_tab_height)) })
+                    }
                     Row(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 6.dp),
+                            .padding(vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        AiEffect.entries.forEach { e -> Chip(stringResource(e.label), active = e == effect) { effect = e } }
+                        AiEffect.entries.filter { it.height == effect.height }
+                            .forEach { e -> Chip(stringResource(e.label), active = e == effect) { effect = e } }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Chip(stringResource(R.string.ai_light), active = !strong) { strong = false }
-                        Chip(stringResource(R.string.ai_strong), active = strong) { strong = true }
-                    }
+                    Text(stringResource(R.string.ai_subtle), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { run() }, enabled = picked != null, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (personal) R.string.ai_apply_personal else R.string.ai_apply))

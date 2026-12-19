@@ -37,12 +37,12 @@ suspend fun <T> Task<T>.await(): T = suspendCancellableCoroutine { c ->
     addOnCanceledListener { c.cancel() }
 }
 
-enum class AiEffect(val id: String, val label: Int) {
+enum class AiEffect(val id: String, val label: Int, val height: Boolean = false) {
     SLIM("slim", R.string.lk_slim),
     FULL("full", R.string.lk_full),
     MUSCULAR("muscular", R.string.lk_musc),
-    TALL("tall", R.string.lk_tall),
-    SHORT("short", R.string.lk_short)
+    TALL("tall", R.string.lk_tall, true),
+    SHORT("short", R.string.lk_short, true)
 }
 
 class CloudError(val code: String) : Exception(code)

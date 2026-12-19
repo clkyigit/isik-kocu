@@ -358,4 +358,7 @@
     <string name="ai_debug_token">Test build: add this token in Firebase → App Check → Apps → ⋮ → Manage debug tokens</string>
     <string name="ai_copy">Copy</string>
     <string name="ai_copied">Copied</string>
+    <string name="ai_tab_body">⚖️ Weight</string>
+    <string name="ai_tab_height">📏 Height</string>
+    <string name="ai_subtle">Changes are kept natural and barely noticeable.</string>
 </resources>
