@@ -295,4 +295,21 @@
     <string name="ai_delete_text">Hesabın ve kalan kredilerin kalıcı olarak silinir. Bu işlem geri alınamaz.</string>
     <string name="ai_deleted">Hesabın silindi.</string>
     <string name="pro_f8">10 YZ düzenleme kredisi hediye</string>
+    <string name="sh_title">Paylaş</string>
+    <string name="sh_ig_post">Instagram gönderi</string>
+    <string name="sh_ig_story">Instagram Story / Reels</string>
+    <string name="sh_tiktok">TikTok</string>
+    <string name="sh_facebook">Facebook</string>
+    <string name="sh_x">X (Twitter)</string>
+    <string name="sh_linkedin">LinkedIn</string>
+    <string name="sh_whatsapp">WhatsApp</string>
+    <string name="sh_youtube">YouTube kapak</string>
+    <string name="sh_other">Diğer (olduğu gibi)</string>
+    <string name="sh_crop">Kırp</string>
+    <string name="sh_fit">Tamamı (bulanık kenar)</string>
+    <string name="sh_saved_yt">Kapak galerine kaydedildi. YouTube Studio\'da özel kapak olarak seç.</string>
+    <string name="sh_not_installed">Uygulama yüklü değil; paylaşacağın yeri seç.</string>
+    <string name="sh_ai_note">✨ Bu fotoğraf YZ ile düzenlendi. Dosyaya \"YZ ile düzenlendi\" bilgisi eklendi; Instagram ve TikTok gibi platformlar bunu gösterebilir. Paylaşırken platformun YZ etiketini de aç.</string>
+    <string name="sh_pro_note">Pro: her platforma hazır boyutta fotoğraf, doğrudan uygulamaya gönderim.</string>
+    <string name="pro_f9">Sosyal medya paylaşımı: Instagram, TikTok, Facebook, X, LinkedIn, YouTube için hazır boyut</string>
 </resources>

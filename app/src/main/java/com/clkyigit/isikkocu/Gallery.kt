@@ -68,7 +68,10 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-data class Shot(val uri: Uri, val name: String)
+data class Shot(val uri: Uri, val name: String) {
+    /** YZ ile düzenlenmiş fotoğraf */
+    val isAi get() = name.startsWith("NaysPic_ai_")
+}
 
 /** NaysPic ile çekilen/düzenlenen fotoğraflar (uygulamanın kendi dosyaları; izin gerekmez). */
 fun loadShots(context: Context): List<Shot> {
@@ -191,7 +194,10 @@ fun GalleryScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 itemsIndexed(shots, key = { _, s -> s.uri.toString() }) { i, s ->
-                    Thumb(s.uri, Modifier.aspectRatio(1f)) { onOpen(i) }
+                    Box {
+                        Thumb(s.uri, Modifier.aspectRatio(1f)) { onOpen(i) }
+                        if (s.isAi) Text("✨", fontSize = 16.sp, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp))
+                    }
                 }
             }
         }
@@ -205,8 +211,11 @@ fun ViewerScreen(
     onBack: () -> Unit,
     onEdit: (Uri, Int) -> Unit,
     onChanged: () -> Unit,
-    onEmpty: () -> Unit
+    onEmpty: () -> Unit,
+    onPro: () -> Unit = {}
 ) {
+    var shareShot by remember { mutableStateOf<Shot?>(null) }
+    shareShot?.let { sh -> ShareSheet(sh, onPro = onPro, onDismiss = { shareShot = null }) }
     if (shots.isEmpty()) {
         LaunchedEffect(Unit) { onEmpty() }
         return
@@ -253,16 +262,7 @@ fun ViewerScreen(
             Button(onClick = { current?.let { onEdit(it.uri, pager.currentPage) } }) {
                 Text("✏ " + stringResource(R.string.gal_edit))
             }
-            OutlinedButton(onClick = {
-                val s = current ?: return@OutlinedButton
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = "image/jpeg"
-                    putExtra(Intent.EXTRA_STREAM, s.uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-                Leave.expected = true
-                context.startActivity(Intent.createChooser(send, null))
-            }) { Text(stringResource(R.string.gal_share), color = Gold) }
+            OutlinedButton(onClick = { shareShot = current }) { Text(stringResource(R.string.gal_share), color = Gold) }
             OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.gal_delete), color = Color(0xFFFF453A)) }
         }
     }

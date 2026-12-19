@@ -295,4 +295,21 @@
     <string name="ai_delete_text">Your account and remaining credits will be permanently deleted. This cannot be undone.</string>
     <string name="ai_deleted">Your account was deleted.</string>
     <string name="pro_f8">10 AI edit credits as a gift</string>
+    <string name="sh_title">Share</string>
+    <string name="sh_ig_post">Instagram post</string>
+    <string name="sh_ig_story">Instagram Story / Reels</string>
+    <string name="sh_tiktok">TikTok</string>
+    <string name="sh_facebook">Facebook</string>
+    <string name="sh_x">X (Twitter)</string>
+    <string name="sh_linkedin">LinkedIn</string>
+    <string name="sh_whatsapp">WhatsApp</string>
+    <string name="sh_youtube">YouTube thumbnail</string>
+    <string name="sh_other">Other (as is)</string>
+    <string name="sh_crop">Crop to fit</string>
+    <string name="sh_fit">Whole photo, blurred edges</string>
+    <string name="sh_saved_yt">Thumbnail saved to your gallery. Choose it in YouTube Studio as the custom thumbnail.</string>
+    <string name="sh_not_installed">The app isn\'t installed; choose where to share.</string>
+    <string name="sh_ai_note">✨ This photo was edited with AI. An \"AI-edited\" tag is embedded in the file; platforms like Instagram and TikTok may show it. Also turn on the platform\'s AI label when posting.</string>
+    <string name="sh_pro_note">Pro: ready-sized photos for each platform, sent straight to the app.</string>
+    <string name="pro_f9">Social media sharing: ready sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube</string>
 </resources>

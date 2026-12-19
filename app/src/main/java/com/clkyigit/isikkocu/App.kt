@@ -103,7 +103,8 @@ fun AppRoot() {
             onBack = { screen = Screen.GALLERY },
             onEdit = { uri, i -> viewIndex = i; edit(uri, Screen.VIEWER) },
             onChanged = { refresh++ },
-            onEmpty = { screen = Screen.GALLERY }
+            onEmpty = { screen = Screen.GALLERY },
+            onPro = { showPro = true }
         )
         Screen.EDITOR -> {
             val u = editUri

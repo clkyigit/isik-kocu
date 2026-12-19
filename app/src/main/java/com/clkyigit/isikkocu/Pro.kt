@@ -161,7 +161,7 @@ fun ProDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 listOf(
                     R.string.pro_f1, R.string.pro_f2, R.string.pro_f3,
-                    R.string.pro_f4, R.string.pro_f5, R.string.pro_f6, R.string.pro_f7, R.string.pro_f8
+                    R.string.pro_f4, R.string.pro_f5, R.string.pro_f6, R.string.pro_f7, R.string.pro_f8, R.string.pro_f9
                 ).forEach { Text("✓ " + stringResource(it), fontSize = 15.sp) }
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.pro_once), fontSize = 13.sp)

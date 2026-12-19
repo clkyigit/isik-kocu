@@ -100,7 +100,8 @@ fun saveJpeg(context: Context, bmp: Bitmap, prefix: String): android.net.Uri? {
     val resolver = context.contentResolver
     val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: run { bmp.recycle(); return null }
     return try {
-        val ok = resolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 95, it) } ?: false
+        val bytes = SocialShare.encodeJpeg(bmp, ai = "_ai_" in prefix)
+        val ok = resolver.openOutputStream(uri)?.use { it.write(bytes); true } ?: false
         if (ok) uri else { resolver.delete(uri, null, null); null }
     } catch (e: Exception) {
         resolver.delete(uri, null, null)
