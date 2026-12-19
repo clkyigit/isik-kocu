@@ -365,4 +365,5 @@
     <string name="ai_need_full">Boy değişimi yalnızca kişinin ayaklarına kadar göründüğü tam boy fotoğraflarda yapılabilir.</string>
     <string name="ai_reframed">YZ fotoğrafın kadrajını değiştirdiği için sonuç kullanılmadı.</string>
     <string name="ai_reframed_refund">YZ fotoğrafın kadrajını değiştirdiği için sonuç kullanılmadı. Kredin iade edildi; tekrar deneyebilirsin.</string>
+    <string name="ai_change">Başka ayar dene</string>
 </resources>

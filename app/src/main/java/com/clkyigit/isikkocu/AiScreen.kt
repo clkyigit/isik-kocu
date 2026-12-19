@@ -102,7 +102,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var pendingPack by remember { mutableStateOf<String?>(null) }
 
     var personal by remember { mutableStateOf(Personal.ready) }
-    var keyEdit by remember { mutableStateOf(!Personal.ready) }
+    var keyEdit by remember { mutableStateOf(false) }
     var keyText by remember { mutableStateOf(Prefs.geminiKey) }
 
     LaunchedEffect(Unit) {
@@ -262,10 +262,6 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 }
                 Spacer(Modifier.height(6.dp))
             }
-            message?.takeIf { phase == AiPhase.PICK }?.let {
-                Text(it, color = Color(0xFFFFB020), fontSize = 14.sp)
-                Spacer(Modifier.height(6.dp))
-            }
             if (Personal.enabled) {
                 if (keyEdit) {
                     Text(stringResource(R.string.ai_personal_title), color = Gold, fontWeight = FontWeight.Bold)
@@ -304,6 +300,10 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         }
                     }
                     Spacer(Modifier.height(10.dp))
+                } else if (!personal) {
+                    TextButton(onClick = { keyEdit = true }) {
+                        Text("🔑 " + stringResource(R.string.ai_personal_title), color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp)
+                    }
                 } else if (personal) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("🔑 " + stringResource(R.string.ai_personal_on) + " · " + Prefs.geminiModel.ifBlank { Personal.DEFAULT_MODEL }.removePrefix("gemini-"), color = Gold, fontSize = 13.sp, modifier = Modifier.weight(1f))
@@ -355,12 +355,16 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                             .forEach { e -> Chip(stringResource(e.label), active = e == effect) { effect = e } }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Chip(stringResource(R.string.ai_light), active = !strong) { strong = false }
-                        Chip(stringResource(R.string.ai_strong), active = strong) { strong = true }
+                        Chip(stringResource(R.string.ai_light), active = !strong) { strong = false; message = null }
+                        Chip(stringResource(R.string.ai_strong), active = strong) { strong = true; message = null }
                     }
                     Text(stringResource(if (strong) R.string.ai_strong_note else R.string.ai_subtle), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     val noFull = effect.height && picked != null && seg?.let { !Person.fullBody(it, picked!!) } == true
                     if (noFull) Text(stringResource(R.string.ai_need_full), color = Color(0xFFFFB020), fontSize = 13.sp)
+                    message?.takeIf { !noFull }?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, color = Color(0xFFFFB020), fontSize = 14.sp)
+                    }
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { run() }, enabled = picked != null && !(effect.height && seg?.let { s0 -> picked?.let { !Person.fullBody(s0, it) } } == true), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (personal) R.string.ai_apply_personal else R.string.ai_apply))
@@ -389,7 +393,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                                 if (ok) onSaved()
                             }
                         }) { Text(stringResource(R.string.ed_save)) }
-                        OutlinedButton(onClick = { phase = AiPhase.PICK }) { Text(stringResource(R.string.ai_again), color = Gold) }
+                        OutlinedButton(onClick = { message = null; phase = AiPhase.PICK }) { Text(stringResource(R.string.ai_change), color = Gold) }
                         OutlinedButton(onClick = { showReport = true }) { Text(stringResource(R.string.ai_report), color = Color(0xFFFF453A)) }
                     }
                 }

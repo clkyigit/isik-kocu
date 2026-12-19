@@ -365,4 +365,5 @@
     <string name="ai_need_full">Height changes need a full-length photo with the feet visible.</string>
     <string name="ai_reframed">The AI changed the photo framing, so the result was discarded.</string>
     <string name="ai_reframed_refund">The AI changed the photo framing, so the result was discarded. Your credit was refunded; you can try again.</string>
+    <string name="ai_change">Try other settings</string>
 </resources>
