@@ -155,6 +155,44 @@ object Cloud {
         Credits.processPending()
     }
 
+    /**
+     * Uygulama hesabı (e-posta + şifre). create = true: yeni hesap (misafir hesap bu hesaba dönüşür,
+     * krediler aynen kalır). create = false: var olan hesaba giriş (misafirdeki krediler taşınır).
+     */
+    suspend fun emailAccount(email: String, password: String, create: Boolean) {
+        val auth = FirebaseAuth.getInstance()
+        val credential = com.google.firebase.auth.EmailAuthProvider.getCredential(email.trim(), password)
+        val current = auth.currentUser
+        try {
+            if (create) {
+                if (current != null && current.isAnonymous) current.linkWithCredential(credential).await()
+                else auth.createUserWithEmailAndPassword(email.trim(), password).await()
+                runCatching { auth.currentUser?.sendEmailVerification()?.await() }
+            } else {
+                val oldToken = if (current != null && current.isAnonymous) current.getIdToken(false).await().token else null
+                auth.signInWithEmailAndPassword(email.trim(), password).await()
+                if (oldToken != null) runCatching { call("merge", mapOf("fromToken" to oldToken)) }
+            }
+        } catch (e: com.google.firebase.auth.FirebaseAuthUserCollisionException) {
+            throw CloudError("email-in-use")
+        } catch (e: com.google.firebase.auth.FirebaseAuthWeakPasswordException) {
+            throw CloudError("weak-password")
+        } catch (e: com.google.firebase.auth.FirebaseAuthInvalidCredentialsException) {
+            throw CloudError(if (create) "bad-email" else "wrong-password")
+        } catch (e: com.google.firebase.auth.FirebaseAuthInvalidUserException) {
+            throw CloudError("no-user")
+        }
+        val u = auth.currentUser
+        user = u?.email
+        linkedState = u != null && !u.isAnonymous
+        refreshBalance()
+        Credits.processPending()
+    }
+
+    suspend fun resetPassword(email: String) {
+        FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()).await()
+    }
+
     fun signOut() {
         if (!available) return
         FirebaseAuth.getInstance().signOut()

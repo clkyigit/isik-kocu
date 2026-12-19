@@ -8,7 +8,8 @@ Bu adımlardan sonra sistem kendi kendine çalışır. Kullanıcı kredi satın 
 2. **Blaze planına geç** (sol altta "Yükselt"). Ardından Google Cloud → Faturalandırma → **Bütçeler ve uyarılar** bölümünden aylık bir bütçe ve uyarı koy (ör. 20 $).
 3. **Authentication → Başlayın → Oturum açma yöntemi** bölümünde iki yöntemi etkinleştir:
    - **Anonim:** kullanıcı YZ ekranını açınca görünmez bir misafir hesapla başlar.
-   - **Google:** destek e-postası olarak kendi adresini gir. Kullanıcı kredi satın alırken hesabını bağlar.
+   - **E-posta/Şifre:** kullanıcı kredi satın alırken uygulama içinde hesap oluşturur.
+   - **Google (isteğe bağlı):** destek e-postası olarak kendi adresini gir. "Google ile devam et" seçeneğini açar.
 4. **Firestore Database → Veritabanı oluştur** → *Üretim modu* → konum `eur3 (europe-west)`.
 5. **Proje ayarları → Uygulamalarınız → Android simgesi**:
    - Paket adı: `com.clkyigit.nayspic`
@@ -57,15 +58,15 @@ Bu adımlardan sonra sistem kendi kendine çalışır. Kullanıcı kredi satın 
    | `nayspic_credits_30` | 30 YZ kredisi | 199,99 TL | 6,99 $ |
    | `nayspic_credits_100` | 100 YZ kredisi | 549,99 TL | 19,99 $ |
 
-   YZ ekranını ilk kez açan her kullanıcıya otomatik olarak **1 deneme kredisi** verilir; giriş gerekmez. Kötüye kullanıma karşı aynı internet adresinden günde en fazla 3 yeni hesaba kredi verilir. Kredi satın alırken ve Pro'nun hediye kredisini alırken kullanıcıdan Google hesabını bağlaması istenir.
+   YZ ekranını ilk kez açan her kullanıcıya otomatik olarak **1 deneme kredisi** verilir; giriş gerekmez. Kötüye kullanıma karşı aynı internet adresinden günde en fazla 3 yeni hesaba kredi verilir. Kredi satın alırken ve Pro'nun hediye kredisini alırken kullanıcıdan e-posta ve şifreyle hesap oluşturması istenir; isteyen Google'ı da seçebilir.
 
 2. **Uygulama içeriği → Veri güvenliği** formunu güncelle:
    - Veri toplanıyor: **Evet**. Aktarım sırasında şifreleniyor: **Evet**. Kullanıcı silme isteyebilir: **Evet**.
-   - **Kişisel bilgiler → E-posta adresi** ve **Kullanıcı kimlikleri:** toplanıyor, isteğe bağlı; amaç: *Hesap yönetimi*.
+   - **Kişisel bilgiler → E-posta adresi** ve **Kullanıcı kimlikleri** (hesap oluşturma): toplanıyor, isteğe bağlı; amaç: *Hesap yönetimi*.
    - **Fotoğraflar:** toplanıyor, *geçici olarak işleniyor*, isteğe bağlı; amaç: *Uygulama işlevselliği*.
    - **Finansal bilgiler → Satın alma geçmişi:** toplanıyor; amaç: *Uygulama işlevselliği*.
    - Hesap silme bağlantısı: `https://clkyigit.github.io/isik-kocu/delete-account.html`
-3. **Uygulama erişimi:** "Tüm özellikler girişsiz kullanılabilir. YZ düzenleme kredi ile çalışır; ilk kredi hediyedir. Kredi satın almak için herhangi bir Google hesabı bağlanabilir."
+3. **Uygulama erişimi:** "Tüm özellikler girişsiz kullanılabilir. YZ düzenleme kredi ile çalışır; ilk kredi hediyedir. Kredi satın almak için uygulama içinde e-posta ve şifreyle hesap oluşturulur."
 4. **İçerik derecelendirmesi** anketinde yapay zekâ ile içerik üretimi sorusu çıkarsa **Evet** de. Uygulama içinde bildirme düğmesi var.
 5. **Ayarlar → Lisans testi** bölümüne kendi Gmail adresini ekle. Krediyi ücret ödemeden test edebilirsin.
 

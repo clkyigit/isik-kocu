@@ -99,17 +99,6 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var showLink by remember { mutableStateOf(false) }
     var pendingPack by remember { mutableStateOf<String?>(null) }
 
-    fun link() {
-        val a = activity ?: return
-        busy = true
-        scope.launch {
-            val ok = runCatching { Cloud.linkGoogle(a) }.isSuccess
-            busy = false
-            if (!ok) { message = context.getString(R.string.ai_login_failed); return@launch }
-            pendingPack?.let { id -> if (!Credits.buy(a, id)) message = context.getString(R.string.pro_unavailable) }
-            pendingPack = null
-        }
-    }
     var personal by remember { mutableStateOf(Personal.ready) }
     var keyEdit by remember { mutableStateOf(!Personal.ready) }
     var keyText by remember { mutableStateOf(Prefs.geminiKey) }
@@ -415,14 +404,14 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
         )
     }
     if (showLink) {
-        AlertDialog(
-            onDismissRequest = { showLink = false; pendingPack = null },
-            title = { Text(stringResource(R.string.ai_link_title)) },
-            text = { Text(stringResource(R.string.ai_link_text)) },
-            confirmButton = {
-                Button(enabled = !busy, onClick = { showLink = false; link() }) { Text(stringResource(R.string.ai_link_ok)) }
-            },
-            dismissButton = { TextButton(onClick = { showLink = false; pendingPack = null }) { Text(stringResource(R.string.cancel)) } }
+        AccountDialog(
+            onDismiss = { showLink = false; pendingPack = null },
+            onDone = {
+                showLink = false
+                val a = activity
+                pendingPack?.let { id -> if (a != null && !Credits.buy(a, id)) message = context.getString(R.string.pro_unavailable) }
+                pendingPack = null
+            }
         )
     }
     if (showReport) {

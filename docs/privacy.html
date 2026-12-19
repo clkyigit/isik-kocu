@@ -25,7 +25,7 @@
   <li><b>Konum (isteğe bağlı):</b> Manzara modunda altın saati hesaplamak için yaklaşık konum yalnızca telefonda kullanılır, hiçbir yere gönderilmez.</li>
   <li><b>YZ ile düzenle (isteğe bağlı, kredili):</b> Bu özelliği kullanırsanız:
     <ul>
-      <li>Kredilerinizi tutmak için otomatik olarak anonim bir kullanıcı kimliği oluşturulur (Firebase Authentication). Kredi satın alırken Google hesabınızı bağlarsanız e-posta adresiniz de işlenir.</li>
+      <li>Kredilerinizi tutmak için otomatik olarak anonim bir kullanıcı kimliği oluşturulur (Firebase Authentication). Kredi satın alırken uygulamada e-posta ve şifreyle hesap oluşturursanız (ya da Google hesabınızı bağlarsanız) e-posta adresiniz de işlenir; şifreniz Google Firebase tarafından güvenli biçimde saklanır, bizim tarafımızdan görülmez.</li>
       <li>Seçtiğiniz kişinin bulunduğu fotoğraf bölgesi, düzenleme için Google Cloud'un yapay zekâ hizmetine (Vertex AI) gönderilir. Fotoğraf yalnızca düzenleme için işlenir; tarafımızdan saklanmaz.</li>
       <li>Kredi bakiyeniz, satın alma doğrulama kayıtları ve düzenleme sayısı (fotoğraf olmadan) Google Firebase'de saklanır.</li>
       <li>Bildirdiğiniz sonuçlar için yalnızca seçtiğiniz neden kaydedilir.</li>
@@ -48,7 +48,7 @@
   <li><b>Location (optional):</b> In Landscape mode, approximate location is used only on your phone to calculate golden hour and is never sent anywhere.</li>
   <li><b>AI edit (optional, credit-based):</b> If you use this feature:
     <ul>
-      <li>An anonymous user ID is created automatically to keep your credits (Firebase Authentication). If you link your Google account when buying credits, your email address is also processed.</li>
+      <li>An anonymous user ID is created automatically to keep your credits (Firebase Authentication). If you create an account with email and password in the app when buying credits (or link your Google account), your email address is also processed; your password is stored securely by Google Firebase and is never visible to us.</li>
       <li>The area of the photo around the person you select is sent to Google Cloud's AI service (Vertex AI) for editing. The photo is processed only to perform the edit and is not stored by us.</li>
       <li>Your credit balance, purchase verification records and edit count (without photos) are stored in Google Firebase.</li>
       <li>For reports you submit, only the reason you choose is stored.</li>
