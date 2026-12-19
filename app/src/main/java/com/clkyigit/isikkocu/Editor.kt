@@ -60,7 +60,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -162,12 +164,21 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
     var adjust by remember { mutableStateOf(Adjust()) }
     var autoFix by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var shape by remember { mutableStateOf(ShapeParams()) }
     var saving by remember { mutableStateOf(false) }
 
     val b0 = base
     val preview = remember(b0, quarter, flip) { b0?.let { orient(it, quarter, flip) } }
     val origRatio = remember(b0, quarter) {
         if (b0 == null) 1f else if (quarter % 2 == 0) b0.width.toFloat() / b0.height else b0.height.toFloat() / b0.width
+    }
+    val croppedPrev = remember(preview, crop) { preview?.let { cropOf(it, crop) } }
+    var shaped by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(croppedPrev, shape) {
+        val c = croppedPrev ?: return@LaunchedEffect
+        if (shape.isZero) { shaped = null; return@LaunchedEffect }
+        delay(120)
+        shaped = withContext(Dispatchers.Default) { Shape.apply(c, shape) }
     }
     val filter = remember(adjust) { if (adjust.isZero) null else ColorFilter.colorMatrix(ColorMatrix(colorMatrix(adjust).array)) }
 
@@ -185,8 +196,13 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
                     val full = decodeScaled(context, uri, 4000) ?: return@runCatching null
                     val o = orient(full, quarter, flip)
                     if (o !== full) full.recycle()
-                    val c = cropOf(o, crop)
+                    var c = cropOf(o, crop)
                     if (c !== o) o.recycle()
+                    if (!shape.isZero && Pro.isPro) {
+                        val sh = Shape.apply(c, shape)
+                        if (sh !== c) c.recycle()
+                        c = sh
+                    }
                     var col = applyColor(c, adjust)
                     if (col !== c) c.recycle()
                     if (autoFix && Pro.isPro) col = Enhance.apply(col, null)
@@ -233,8 +249,9 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
             } else if (tab == 0) {
                 CropArea(p, filter, crop, aspect, origRatio) { crop = it }
             } else {
-                val cropped = remember(p, crop) { cropOf(p, crop) }
-                Image(cropped.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = filter)
+                val cp = croppedPrev ?: p
+                val disp = (if (!shape.isZero) shaped else null) ?: cp
+                ShapePreview(disp, cp.height, filter, shape, showGuides = tab == 2)
             }
         }
 
@@ -246,6 +263,9 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
         ) {
             Chip("✂ " + stringResource(R.string.ed_crop), active = tab == 0) { tab = 0 }
             Chip("🎚 " + stringResource(R.string.ed_adjust), active = tab == 1) { tab = 1 }
+            Chip("🧍 " + stringResource(R.string.ed_shape) + if (!Pro.isPro) " 🔒" else "", active = tab == 2) {
+                if (Pro.isPro) tab = 2 else onPro()
+            }
         }
 
         Column(
@@ -278,6 +298,16 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
                         quarter = 0; flip = false; aspect = Aspect.FREE; crop = NRect(0f, 0f, 1f, 1f)
                     }
                 }
+            } else if (tab == 2) {
+                AdjustSlider(stringResource(R.string.ed_width), shape.width) { shape = shape.copy(width = it) }
+                Text(stringResource(R.string.ed_width_hint), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+                RangeSlider(stringResource(R.string.ed_center), shape.centerX, 0.2f..0.8f) { shape = shape.copy(centerX = it) }
+                AdjustSlider(stringResource(R.string.ed_height), shape.height) { shape = shape.copy(height = it) }
+                Text(stringResource(R.string.ed_height_hint), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+                RangeSlider(stringResource(R.string.ed_line), shape.lineY, 0.3f..0.85f) { shape = shape.copy(lineY = it) }
+                TextButton(onClick = { shape = ShapeParams() }) {
+                    Text("↺ " + stringResource(R.string.ed_reset), color = Gold)
+                }
             } else {
                 AdjustSlider(stringResource(R.string.ed_brightness), adjust.brightness) { adjust = adjust.copy(brightness = it) }
                 AdjustSlider(stringResource(R.string.ed_contrast), adjust.contrast) { adjust = adjust.copy(contrast = it) }
@@ -309,6 +339,38 @@ private fun AdjustSlider(label: String, value: Float, onChange: (Float) -> Unit)
             modifier = Modifier.weight(1f)
         )
         Text("${(value * 100).roundToInt()}", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, modifier = Modifier.width(40.dp))
+    }
+}
+
+@Composable
+private fun RangeSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.width(96.dp))
+        Slider(value = value, onValueChange = onChange, valueRange = range, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(40.dp))
+    }
+}
+
+/** Şekillendirilmiş önizleme + merkez ve uzatma çizgisi kılavuzları. */
+@Composable
+private fun ShapePreview(bmp: Bitmap, srcH: Int, filter: ColorFilter?, shape: ShapeParams, showGuides: Boolean) {
+    val img = remember(bmp) { bmp.asImageBitmap() }
+    Box(Modifier.fillMaxSize()) {
+        Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, colorFilter = filter)
+        if (showGuides) {
+            ComposeCanvas(Modifier.fillMaxSize()) {
+                val sc = min(size.width / bmp.width, size.height / bmp.height)
+                val dw = bmp.width * sc
+                val dh = bmp.height * sc
+                val ox = (size.width - dw) / 2f
+                val oy = (size.height - dh) / 2f
+                val dash = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(18f, 12f))
+                val x = ox + shape.centerX * dw
+                drawLine(Gold, Offset(x, oy), Offset(x, oy + dh), 2.dp.toPx(), pathEffect = dash)
+                val y = oy + shape.lineY * srcH * sc
+                drawLine(Color.White, Offset(ox, y), Offset(ox + dw, y), 2.dp.toPx(), pathEffect = dash)
+            }
+        }
     }
 }
 

@@ -91,7 +91,8 @@ object Coach {
         s: FrameStats,
         tilt: Tilt,
         framing: Framing = Framing.YAKIN,
-        template: Template? = null
+        template: Template? = null,
+        look: Look? = null
     ): Guidance {
         val tips = mutableListOf<Tip>()
         val c = crop(s, template)
@@ -103,6 +104,7 @@ object Coach {
             CoachMode.URUN -> productRules(s, tilt, tips, template)
             CoachMode.MANZARA -> landscapeRules(s, tilt, tips)
         }
+        if (look != null) LookCoach.apply(mode, cs, tilt, look, tips)
         val score = (100 - tips.sumOf { it.weight }).coerceIn(0, 100)
         return Guidance(score, tips.sortedByDescending { it.weight })
     }

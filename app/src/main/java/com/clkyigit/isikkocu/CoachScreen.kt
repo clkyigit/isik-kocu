@@ -458,12 +458,22 @@ private fun CoachCamera(
     var autoFix by rememberSaveable { mutableStateOf(false) }
     var wb by remember { mutableStateOf(Wb.AUTO) }
 
+    // Pro: görünüm koçluğu (zayıf / dolgun / kaslı, uzun / kısa)
+    val hasLook = LookCoach.supports(mode)
+    var body by rememberSaveable { mutableStateOf(BodyLook.NATURAL) }
+    var height by rememberSaveable { mutableStateOf(HeightLook.NATURAL) }
+    var showLook by remember { mutableStateOf(false) }
+    val lookOn = Pro.isPro && hasLook && (body != BodyLook.NATURAL || height != HeightLook.NATURAL)
+    val currentLook by rememberUpdatedState(if (lookOn) Look(body, height) else null)
+    val currentCamera by rememberUpdatedState(camera)
+
     DisposableEffect(lifecycleOwner) {
         val mainExecutor = ContextCompat.getMainExecutor(context)
         val analysisExecutor = Executors.newSingleThreadExecutor()
         val a = FrameAnalyzer(mode.needsFace, mode.classify, mode.landscape) { s ->
             mainExecutor.execute {
-                val raw = Coach.evaluate(mode, s, currentTilt, currentFraming, currentTemplate)
+                val look = currentLook?.copy(zoom = currentCamera?.cameraInfo?.zoomState?.value?.zoomRatio)
+                val raw = Coach.evaluate(mode, s, currentTilt, currentFraming, currentTemplate, look)
                 rawReady = raw.ready
                 val g = stabilizer.push(raw)
                 guidance = g
@@ -674,6 +684,11 @@ private fun CoachCamera(
                             if (Pro.isPro) showSettings = !showSettings else onPro()
                         }
                     }
+                    if (hasLook) {
+                        Chip(text = "🧍", active = showLook || lookOn) {
+                            if (Pro.isPro) showLook = !showLook else onPro()
+                        }
+                    }
                 }
                 Surface(color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(50)) {
                     val c = when {
@@ -717,6 +732,20 @@ private fun CoachCamera(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
+            if (showLook && Pro.isPro && hasLook) {
+                LookPanel(
+                    body = body,
+                    height = height,
+                    heightEnabled = LookCoach.supportsHeight(mode),
+                    onBody = { body = it; stabilizer.reset() },
+                    onHeight = { h ->
+                        height = h; stabilizer.reset()
+                        if (h != HeightLook.NATURAL && mode == CoachMode.KISI && currentTemplate?.faceSpec == null) framing = Framing.UZAK
+                    },
+                    onClose = { showLook = false }
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             if (showSettings && Pro.isPro && hasCamSettings) {
                 CameraPanel(
                     camera = camera,
@@ -769,6 +798,15 @@ private fun CoachCamera(
                     } else {
                         guidance.tips.take(3).forEach {
                             Text("• ${it.text(context)}", color = Color.White, fontSize = 15.sp)
+                        }
+                    }
+                    if (lookOn) {
+                        val poses = listOfNotNull(
+                            body.pose,
+                            height.pose.takeIf { LookCoach.supportsHeight(mode) }
+                        )
+                        poses.forEach {
+                            Text("🧍 " + stringResource(it), color = Gold, fontSize = 13.sp)
                         }
                     }
                 }
@@ -833,6 +871,53 @@ private fun CoachCamera(
             },
             onDismiss = { showLights = false }
         )
+    }
+}
+
+/** Pro: görünüm seçimi (vücut ve boy). */
+@Composable
+private fun LookPanel(
+    body: BodyLook,
+    height: HeightLook,
+    heightEnabled: Boolean,
+    onBody: (BodyLook) -> Unit,
+    onHeight: (HeightLook) -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(color = Color.Black.copy(alpha = 0.75f), shape = RoundedCornerShape(16.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.lk_title), color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                TextButton(onClick = onClose) { Text("✕", color = Color.White) }
+            }
+            Text(stringResource(R.string.lk_body), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                BodyLook.entries.forEach { b -> Chip(stringResource(b.label), active = b == body) { onBody(b) } }
+            }
+            if (heightEnabled) {
+                Text(stringResource(R.string.lk_height), color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HeightLook.entries.forEach { h -> Chip(stringResource(h.label), active = h == height) { onHeight(h) } }
+                }
+            }
+            Text(stringResource(R.string.lk_note), color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp)
+        }
     }
 }
 
