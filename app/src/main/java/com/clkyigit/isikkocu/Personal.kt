@@ -18,6 +18,14 @@ import java.net.URL
 object Personal {
     const val DEFAULT_MODEL = "gemini-3.1-flash-image"
 
+    /** Denenebilecek görüntü modelleri (kota sorunu olursa birini seç). */
+    val models = listOf(
+        "gemini-3.1-flash-image",
+        "gemini-3.1-flash-image-preview",
+        "gemini-3.1-flash-lite-image",
+        "gemini-3-pro-image-preview"
+    )
+
     val enabled get() = BuildConfig.DEBUG
     val ready get() = enabled && Prefs.geminiKey.isNotBlank()
 

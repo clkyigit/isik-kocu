@@ -148,7 +148,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
             } catch (e: Exception) {
                 val code = (e as? CloudError)?.code ?: (e.message ?: "")
                 message = if (personal) {
-                    if ("quota" in code.lowercase() || "limit: 0" in code || "RESOURCE_EXHAUSTED" in code) context.getString(R.string.ai_personal_quota)
+                    if ("quota" in code.lowercase() || "limit: 0" in code || "RESOURCE_EXHAUSTED" in code) context.getString(R.string.ai_personal_quota) + "\n(" + Prefs.geminiModel.ifBlank { Personal.DEFAULT_MODEL } + ")"
                     else context.getString(R.string.ai_personal_failed, code.lineSequence().first().take(160))
                 } else context.getString(
                     when {
@@ -239,6 +239,20 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(6.dp))
+                    Text(stringResource(R.string.ai_personal_model), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    var model by remember { mutableStateOf(Prefs.geminiModel.ifBlank { Personal.DEFAULT_MODEL }) }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Personal.models.forEach { m ->
+                            Chip(m.removePrefix("gemini-"), active = m == model) { model = m; Prefs.geminiModel = m }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(enabled = keyText.isNotBlank(), onClick = {
                             Prefs.geminiKey = keyText; personal = true; keyEdit = false; message = null
@@ -252,7 +266,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                     Spacer(Modifier.height(10.dp))
                 } else if (personal) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("🔑 " + stringResource(R.string.ai_personal_on), color = Gold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        Text("🔑 " + stringResource(R.string.ai_personal_on) + " · " + Prefs.geminiModel.ifBlank { Personal.DEFAULT_MODEL }.removePrefix("gemini-"), color = Gold, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         TextButton(onClick = { keyEdit = true }) { Text(stringResource(R.string.ai_personal_change), color = Color.White, fontSize = 12.sp) }
                     }
                 }

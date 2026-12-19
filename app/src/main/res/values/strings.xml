@@ -328,5 +328,6 @@
     <string name="ai_personal_change">Change</string>
     <string name="ai_apply_personal">Apply (your key)</string>
     <string name="ai_personal_failed">Edit failed: %1$s</string>
-    <string name="ai_personal_quota">Your key\'s project has no billing yet (the free tier allows 0 image edits). In AI Studio open Get API key → your project → Set up billing (paid tier), then try again.</string>
+    <string name="ai_personal_model">Model (if you get a quota error with a paid key, try another one)</string>
+    <string name="ai_personal_quota">Google rejected the request as \"free tier, limit 0\". If billing is already on (Tier 1), wait a few minutes or tap Change and try another model.</string>
 </resources>

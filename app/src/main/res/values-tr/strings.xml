@@ -328,5 +328,6 @@
     <string name="ai_personal_change">Değiştir</string>
     <string name="ai_apply_personal">Uygula (kendi anahtarınla)</string>
     <string name="ai_personal_failed">Düzenleme yapılamadı: %1$s</string>
-    <string name="ai_personal_quota">Anahtarının projesinde faturalandırma açık değil (ücretsiz katmanda görüntü düzenleme hakkı 0). AI Studio → Get API key → projen → Set up billing ile ücretli katmana geç, sonra tekrar dene.</string>
+    <string name="ai_personal_model">Model (ücretli anahtarla kota hatası alırsan başka birini dene)</string>
+    <string name="ai_personal_quota">Google isteği \"ücretsiz katman, limit 0\" diye reddetti. Faturalandırma açıksa (Tier 1) birkaç dakika bekle ya da Değiştir\'e basıp başka bir model dene.</string>
 </resources>
