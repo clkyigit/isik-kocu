@@ -362,4 +362,7 @@
     <string name="ai_tab_height">📏 Boy</string>
     <string name="ai_subtle">Değişim doğal ve göze batmayan düzeyde yapılır.</string>
     <string name="ai_strong_note">Değişim belirgin ve dikkat çekici olur; fotoğraf yine gerçekçi kalır.</string>
+    <string name="ai_need_full">Boy değişimi yalnızca kişinin ayaklarına kadar göründüğü tam boy fotoğraflarda yapılabilir.</string>
+    <string name="ai_reframed">YZ fotoğrafın kadrajını değiştirdiği için sonuç kullanılmadı.</string>
+    <string name="ai_reframed_refund">YZ fotoğrafın kadrajını değiştirdiği için sonuç kullanılmadı. Kredin iade edildi; tekrar deneyebilirsin.</string>
 </resources>

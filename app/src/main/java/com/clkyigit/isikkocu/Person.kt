@@ -19,6 +19,9 @@ class SubjectMask(val x: Int, val y: Int, val w: Int, val h: Int, val conf: Floa
     }
 }
 
+/** YZ fotoğrafın kadrajını değiştirdi; sonuç orijinale oturtulamaz. */
+class ReframedException : Exception("reframed")
+
 class Segmented(val image: Bitmap, val subjects: List<SubjectMask>) {
     /** Dokunulan noktadaki özne (segmentasyon görüntüsü koordinatı). */
     fun pick(px: Int, py: Int): Int? {
@@ -64,6 +67,13 @@ object Person {
     }
 
     /** Düzenlenecek bölge (tam görüntü koordinatı): öznenin kutusu, büyüme payıyla. */
+    /** Kişi tam boy mu (ayakları kadrajda, fotoğrafın yarısından uzun)? Boy değişimi için gerekli. */
+    fun fullBody(seg: Segmented, idx: Int): Boolean {
+        val s = seg.subjects[idx]
+        val h = seg.image.height
+        return s.y + s.h < h * 0.97f && s.h > h * 0.45f
+    }
+
     fun region(seg: Segmented, idx: Int, fullW: Int, fullH: Int): Rect {
         val s = seg.subjects[idx]
         val k = fullW.toFloat() / seg.image.width
@@ -115,8 +125,27 @@ object Person {
             for (y in 0 until mh) for (x in 0 until mw) aiMask[y * mw + x] = best.at(x, y)
         }
 
-        // 3) Birleşim -> genişlet -> yumuşat
-        val bin = FloatArray(mw * mh) { if (max(orig[it], aiMask[it]) > 0.4f) 1f else 0f }
+        // 2b) Kadraj kontrolü: YZ fotoğrafı yeniden kadrajladıysa (yakınlaştırma/uzaklaştırma,
+        // görünmeyen vücut eklemek) kişi maskeleri örtüşmez -> sonucu kullanma
+        if (aiSeg != null) {
+            var inter = 0; var uni = 0
+            for (i in 0 until mw * mh) {
+                val a = orig[i] > 0.4f
+                val b = aiMask[i] > 0.4f
+                if (a && b) inter++
+                if (a || b) uni++
+            }
+            if (uni == 0 || inter.toFloat() / uni < 0.5f) {
+                if (ai !== aiRegion) ai.recycle()
+                aiSmall.recycle()
+                throw ReframedException()
+            }
+        }
+
+        // 3) Birleşim (yeni kişi yalnızca eskisinin yakınında) -> genişlet -> yumuşat
+        val origBin = FloatArray(mw * mh) { if (orig[it] > 0.4f) 1f else 0f }
+        val near = dilate(origBin, mw, mh, max(4, (max(mw, mh) * 0.10f).roundToInt()))
+        val bin = FloatArray(mw * mh) { if (origBin[it] > 0f || (aiMask[it] > 0.4f && near[it] > 0f)) 1f else 0f }
         val r = max(3, (max(mw, mh) * 0.03f).roundToInt())
         val dil = dilate(bin, mw, mh, r)
         val alpha = blur(blur(dil, mw, mh, r), mw, mh, r / 2 + 1)

@@ -140,6 +140,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
         val f = full ?: return
         val s = seg ?: return
         val idx = picked ?: return
+        if (effect.height && !Person.fullBody(s, idx)) { message = context.getString(R.string.ai_need_full); return }
         if (!Prefs.aiConsent) { showConsent = true; return }
         if (!personal && (Cloud.credits ?: 0) < 1) { showStore = true; return }
         phase = AiPhase.WORKING
@@ -158,6 +159,10 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                 }
                 before = false
                 phase = AiPhase.RESULT
+            } catch (e: ReframedException) {
+                val back = !personal && Cloud.refund()
+                message = context.getString(if (back) R.string.ai_reframed_refund else R.string.ai_reframed)
+                phase = AiPhase.PICK
             } catch (e: Exception) {
                 val code = (e as? CloudError)?.code ?: (e.message ?: "")
                 message = if (personal) {
@@ -354,8 +359,10 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         Chip(stringResource(R.string.ai_strong), active = strong) { strong = true }
                     }
                     Text(stringResource(if (strong) R.string.ai_strong_note else R.string.ai_subtle), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    val noFull = effect.height && picked != null && seg?.let { !Person.fullBody(it, picked!!) } == true
+                    if (noFull) Text(stringResource(R.string.ai_need_full), color = Color(0xFFFFB020), fontSize = 13.sp)
                     Spacer(Modifier.height(10.dp))
-                    Button(onClick = { run() }, enabled = picked != null, modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = { run() }, enabled = picked != null && !(effect.height && seg?.let { s0 -> picked?.let { !Person.fullBody(s0, it) } } == true), modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (personal) R.string.ai_apply_personal else R.string.ai_apply))
                     }
                     Spacer(Modifier.height(6.dp))

@@ -41,6 +41,7 @@ object Personal {
         return "Edit this photo. $what, $how. " +
             "Only change the body shape of the main person in the center of the image. " +
             "Keep their face, identity, skin tone, hair, clothing, pose and expression the same. " +
+            "Keep the exact same framing, camera distance, zoom and crop: do not zoom out, do not extend the canvas and do not add body parts that are not already visible. The person must stay in the same position and size in the frame so the result lines up with the input. " +
             "Do not change any other person. Keep the background, lighting, colors, framing, " +
             "image size and aspect ratio exactly the same. Photorealistic result."
     }

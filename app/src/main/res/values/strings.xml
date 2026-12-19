@@ -362,4 +362,7 @@
     <string name="ai_tab_height">📏 Height</string>
     <string name="ai_subtle">Changes are kept natural and barely noticeable.</string>
     <string name="ai_strong_note">The change is bold and eye-catching, while the photo stays realistic.</string>
+    <string name="ai_need_full">Height changes need a full-length photo with the feet visible.</string>
+    <string name="ai_reframed">The AI changed the photo framing, so the result was discarded.</string>
+    <string name="ai_reframed_refund">The AI changed the photo framing, so the result was discarded. Your credit was refunded; you can try again.</string>
 </resources>

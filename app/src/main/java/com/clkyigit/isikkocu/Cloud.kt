@@ -252,6 +252,21 @@ object Cloud {
     }
 
     /** Kırpılmış kişi bölgesini düzenletir. 1 kredi. */
+    /** Son başarılı düzenlemenin kimliği (iade için). */
+    var lastEditId: String? = null
+        private set
+
+    /** YZ sonucu kullanılamadığında krediyi geri ister; iade edildiyse true. */
+    suspend fun refund(): Boolean {
+        val id = lastEditId ?: return false
+        lastEditId = null
+        return runCatching {
+            val r = call("refund", mapOf("editId" to id))
+            (r["credits"] as? Number)?.toInt()?.let { credits = it }
+            r["refunded"] == true
+        }.getOrDefault(false)
+    }
+
     suspend fun edit(region: Bitmap, effect: AiEffect, strong: Boolean): Bitmap {
         val b64 = withContext(Dispatchers.Default) {
             val out = ByteArrayOutputStream()
@@ -263,6 +278,7 @@ object Cloud {
             mapOf("image" to b64, "effect" to effect.id, "strength" to if (strong) "medium" else "light"),
             timeoutSec = 120
         )
+        lastEditId = r["editId"] as? String
         (r["credits"] as? Number)?.toInt()?.let { credits = it }
         val data = r["image"] as? String ?: throw CloudError("no-image")
         return withContext(Dispatchers.Default) {

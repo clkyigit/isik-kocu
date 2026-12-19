@@ -130,6 +130,7 @@ exports.aiEdit = onCall(OPTS, async (req) => {
     `Edit this photo. ${EFFECTS[effect]}, ${STRENGTH[strength]}. ` +
     "Only change the body shape of the main person in the center of the image. " +
     "Keep their face, identity, skin tone, hair, clothing, pose and expression the same. " +
+    "Keep the exact same framing, camera distance, zoom and crop: do not zoom out, do not extend the canvas and do not add body parts that are not already visible. The person must stay in the same position and size in the frame so the result lines up with the input. " +
     "Do not change any other person. Keep the background, lighting, colors, framing, " +
     "image size and aspect ratio exactly the same. Photorealistic result.";
 
@@ -149,10 +150,10 @@ exports.aiEdit = onCall(OPTS, async (req) => {
     const img = parts.find((p) => p.inlineData && p.inlineData.data);
     if (!img) throw new HttpsError("aborted", "no-image");
 
-    await db.collection("usage").add({
+    const use = await db.collection("usage").add({
       uid, effect, strength, at: admin.firestore.FieldValue.serverTimestamp(),
     });
-    return { image: img.inlineData.data, mime: img.inlineData.mimeType || "image/png", credits: await credits(uid) };
+    return { image: img.inlineData.data, mime: img.inlineData.mimeType || "image/png", editId: use.id, credits: await credits(uid) };
   } catch (e) {
     // Başarısız düzenleme: krediyi iade et
     await ref.set({ credits: admin.firestore.FieldValue.increment(1) }, { merge: true });
@@ -160,6 +161,34 @@ exports.aiEdit = onCall(OPTS, async (req) => {
     if (e instanceof HttpsError) throw e;
     throw new HttpsError("internal", "edit-failed");
   }
+});
+
+// Uygulama YZ sonucunu fotoğrafa oturtamadığında (kadraj değişmişse) krediyi iade eder.
+// Kötüye kullanıma karşı: yalnızca kendi düzenlemen, 15 dk içinde, bir kez ve günde en çok 5 iade.
+exports.refund = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  const { editId } = req.data || {};
+  if (typeof editId !== "string" || editId.length < 5 || editId.length > 64) throw new HttpsError("invalid-argument", "edit");
+  const useRef = db.doc(`usage/${editId}`);
+  const ref = db.doc(`users/${uid}`);
+  const day = new Date().toISOString().slice(0, 10);
+  const ok = await db.runTransaction(async (t) => {
+    const u = await t.get(useRef);
+    if (!u.exists || u.get("uid") !== uid || u.get("refunded")) return false;
+    const at = u.get("at");
+    if (!at || Date.now() - at.toMillis() > 15 * 60 * 1000) return false;
+    const s = await t.get(ref);
+    const sameDay = s.exists && s.get("refundDay") === day;
+    const n = sameDay ? (s.get("refundCount") || 0) : 0;
+    if (n >= 5) return false;
+    t.update(useRef, { refunded: true });
+    t.set(ref, {
+      credits: admin.firestore.FieldValue.increment(1),
+      refundDay: day, refundCount: n + 1,
+    }, { merge: true });
+    return true;
+  });
+  return { refunded: ok, credits: await credits(uid) };
 });
 
 exports.redeem = onCall(OPTS, async (req) => {
