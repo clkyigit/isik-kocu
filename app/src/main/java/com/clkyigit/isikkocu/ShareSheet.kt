@@ -48,6 +48,7 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var platform by remember { mutableStateOf(if (Pro.isPro) Platform.IG_POST else Platform.OTHER) }
     var crop by remember { mutableStateOf(true) }
+    var style by remember { mutableStateOf(Style.recommended(platform)) }
     var busy by remember { mutableStateOf(false) }
 
     val src by produceState<Bitmap?>(null, shot.uri) {
@@ -58,11 +59,12 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
         value = SocialShare.focusOf(s)
     }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(src, focus, platform, crop) {
+    LaunchedEffect(src, focus, platform, crop, style) {
         val s = src ?: return@LaunchedEffect
         preview = withContext(Dispatchers.Default) {
             val f = SocialShare.format(s, platform, crop, focus)
-            Person.scaled(f, 600).also { if (it !== f && f !== s) f.recycle() }
+            val small = Person.scaled(f, 600).also { if (it !== f && f !== s) f.recycle() }
+            style.apply(small)
         }
     }
 
@@ -70,7 +72,10 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
         val s = src ?: return
         busy = true
         scope.launch {
-            val bmp = withContext(Dispatchers.Default) { SocialShare.format(s, platform, crop, focus) }
+            val bmp = withContext(Dispatchers.Default) {
+                val f = SocialShare.format(s, platform, crop, focus)
+                style.apply(f).also { if (it !== f && f !== s) f.recycle() }
+            }
             if (platform.saveOnly) {
                 val copy = if (bmp === s) s.copy(Bitmap.Config.ARGB_8888, false) else bmp
                 val ok = withContext(Dispatchers.IO) {
@@ -101,7 +106,7 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
                     Platform.entries.forEach { p ->
                         val locked = p != Platform.OTHER && !Pro.isPro
                         Chip(stringResource(p.label) + if (locked) " 🔒" else "", active = p == platform) {
-                            if (locked) { onDismiss(); onPro() } else platform = p
+                            if (locked) { onDismiss(); onPro() } else { platform = p; style = Style.recommended(p) }
                         }
                     }
                 }
@@ -115,6 +120,19 @@ fun ShareSheet(shot: Shot, onPro: () -> Unit, onDismiss: () -> Unit) {
                         "${platform.w}×${platform.h}",
                         fontSize = 12.sp, modifier = Modifier.fillMaxWidth()
                     )
+                }
+                if (Pro.isPro) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(stringResource(R.string.st_title), fontSize = 13.sp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val rec = Style.recommended(platform)
+                        Style.entries.forEach { st ->
+                            Chip(stringResource(st.label) + if (st == rec && st != Style.ORIGINAL) " ★" else "", active = st == style) { style = st }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(10.dp))
                 Box(

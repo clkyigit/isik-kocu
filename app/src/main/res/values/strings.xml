@@ -311,4 +311,13 @@
     <string name="sh_not_installed">The app isn\'t installed; choose where to share.</string>
     <string name="sh_pro_note">Pro: ready-sized photos for each platform, sent straight to the app.</string>
     <string name="pro_f9">Social media sharing: ready sizes for Instagram, TikTok, Facebook, X, LinkedIn, YouTube</string>
+    <string name="st_title">Popular look (★ = most popular on this platform)</string>
+    <string name="st_original">Original</string>
+    <string name="st_airy">Bright &amp; soft</string>
+    <string name="st_film">Film</string>
+    <string name="st_natural">Natural bright</string>
+    <string name="st_crisp">Crisp</string>
+    <string name="st_pro">Professional</string>
+    <string name="st_vivid">Vivid</string>
+    <string name="pro_f10">Popular looks for each platform (Instagram, TikTok, YouTube…)</string>
 </resources>
