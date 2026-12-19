@@ -40,9 +40,8 @@ const EFFECTS = {
   short: "Make this person look shorter",
 };
 const STRENGTH = {
-  // Uygulama yalnızca doğal, göze batmayan değişim sunar; eski sürümler "medium" gönderse de aynı uygulanır.
-  light: "very subtly (about 3-5 percent), so the change looks natural and is not obvious",
-  medium: "very subtly (about 3-5 percent), so the change looks natural and is not obvious",
+  light: "very subtly (about 3-5 percent), so the change looks natural and is not obvious",   // Doğal
+  medium: "clearly and boldly (about 20-25 percent), an exaggerated but still photorealistic and anatomically plausible change",   // Abartılı
 };
 
 const OPTS = {

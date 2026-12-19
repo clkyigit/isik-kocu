@@ -263,8 +263,8 @@
     <string name="ai_no_person">No person found in this photo.</string>
     <string name="ai_pick">Tap the person you want to edit.</string>
     <string name="ai_picked">Choose the change (only the selected person is edited; the background stays the same):</string>
-    <string name="ai_light">Subtle</string>
-    <string name="ai_strong">Noticeable</string>
+    <string name="ai_light">🌿 Natural</string>
+    <string name="ai_strong">🔥 Exaggerated</string>
     <string name="ai_apply">Apply (1 credit)</string>
     <string name="ai_note">Only the selected person is changed; everything outside them stays pixel-for-pixel the same. If editing fails, the credit is refunded.</string>
     <string name="ai_before">Before</string>
@@ -361,4 +361,5 @@
     <string name="ai_tab_body">⚖️ Weight</string>
     <string name="ai_tab_height">📏 Height</string>
     <string name="ai_subtle">Changes are kept natural and barely noticeable.</string>
+    <string name="ai_strong_note">The change is bold and eye-catching, while the photo stays realistic.</string>
 </resources>

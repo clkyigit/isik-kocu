@@ -37,7 +37,7 @@ object Personal {
             AiEffect.TALL -> "Make this person look taller, with longer legs"
             AiEffect.SHORT -> "Make this person look shorter"
         }
-        val how = "very subtly (about 3-5 percent), so the change looks natural and is not obvious"
+        val how = if (strong) "clearly and boldly (about 20-25 percent), an exaggerated but still photorealistic and anatomically plausible change" else "very subtly (about 3-5 percent), so the change looks natural and is not obvious"
         return "Edit this photo. $what, $how. " +
             "Only change the body shape of the main person in the center of the image. " +
             "Keep their face, identity, skin tone, hair, clothing, pose and expression the same. " +

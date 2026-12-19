@@ -263,8 +263,8 @@
     <string name="ai_no_person">Bu fotoğrafta kişi bulunamadı.</string>
     <string name="ai_pick">Düzenlemek istediğin kişiye dokun.</string>
     <string name="ai_picked">Değişikliği seç (yalnızca seçilen kişi düzenlenir; arka plan aynı kalır):</string>
-    <string name="ai_light">Hafif</string>
-    <string name="ai_strong">Belirgin</string>
+    <string name="ai_light">🌿 Doğal</string>
+    <string name="ai_strong">🔥 Abartılı</string>
     <string name="ai_apply">Uygula (1 kredi)</string>
     <string name="ai_note">Yalnızca seçilen kişi değişir; onun dışındaki her şey birebir aynı kalır. Düzenleme başarısız olursa kredi iade edilir.</string>
     <string name="ai_before">Önce</string>
@@ -361,4 +361,5 @@
     <string name="ai_tab_body">⚖️ Kilo</string>
     <string name="ai_tab_height">📏 Boy</string>
     <string name="ai_subtle">Değişim doğal ve göze batmayan düzeyde yapılır.</string>
+    <string name="ai_strong_note">Değişim belirgin ve dikkat çekici olur; fotoğraf yine gerçekçi kalır.</string>
 </resources>

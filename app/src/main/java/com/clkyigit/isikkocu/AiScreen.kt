@@ -87,7 +87,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
     var seg by remember { mutableStateOf<Segmented?>(null) }
     var picked by remember { mutableStateOf<Int?>(null) }
     var effect by remember { mutableStateOf(AiEffect.SLIM) }
-    val strong = false // her zaman doğal, göze batmayan değişim
+    var strong by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Bitmap?>(null) }
     var resultPreview by remember { mutableStateOf<Bitmap?>(null) }
     var before by remember { mutableStateOf(false) }
@@ -349,7 +349,11 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                         AiEffect.entries.filter { it.height == effect.height }
                             .forEach { e -> Chip(stringResource(e.label), active = e == effect) { effect = e } }
                     }
-                    Text(stringResource(R.string.ai_subtle), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip(stringResource(R.string.ai_light), active = !strong) { strong = false }
+                        Chip(stringResource(R.string.ai_strong), active = strong) { strong = true }
+                    }
+                    Text(stringResource(if (strong) R.string.ai_strong_note else R.string.ai_subtle), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                     Spacer(Modifier.height(10.dp))
                     Button(onClick = { run() }, enabled = picked != null, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(if (personal) R.string.ai_apply_personal else R.string.ai_apply))
