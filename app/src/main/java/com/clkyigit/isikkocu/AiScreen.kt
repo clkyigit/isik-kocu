@@ -123,6 +123,13 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
         Cloud.refreshBalance()
     }
 
+    LaunchedEffect(Cloud.welcome) {
+        if (Cloud.welcome) {
+            Toast.makeText(context, context.getString(R.string.ai_welcome), Toast.LENGTH_LONG).show()
+            Cloud.welcome = false
+        }
+    }
+
     fun run() {
         val f = full ?: return
         val s = seg ?: return
@@ -274,6 +281,7 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
             when {
                 !personal && !Cloud.available -> Text(stringResource(R.string.ai_unavailable), color = Color.White)
                 !personal && !Cloud.signedIn -> {
+                    Text("🎁 " + stringResource(R.string.ai_login_gift), color = Gold, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(stringResource(R.string.ai_login_text), color = Color.White, fontSize = 14.sp)
                     Spacer(Modifier.height(8.dp))
                     Button(enabled = !busy && activity != null, onClick = {
@@ -365,10 +373,18 @@ fun AiScreen(prepare: suspend () -> Bitmap?, onClose: () -> Unit, onSaved: () ->
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                stringResource(R.string.ai_pack, p.amount) + (Credits.prices[p.id]?.let { " — $it" } ?: ""),
-                                color = Gold
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (p.badge != 0) {
+                                    Text(
+                                        stringResource(if (p.badge == 1) R.string.ai_badge_popular else R.string.ai_badge_best),
+                                        color = Color(0xFF34C759), fontSize = 11.sp, fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Text(
+                                    stringResource(R.string.ai_pack, p.amount) + (Credits.prices[p.id]?.let { " — $it" } ?: ""),
+                                    color = Gold
+                                )
+                            }
                         }
                     }
                 }

@@ -330,4 +330,8 @@
     <string name="ai_personal_failed">Edit failed: %1$s</string>
     <string name="ai_personal_model">Model (if you get a quota error with a paid key, try another one)</string>
     <string name="ai_personal_quota">Google rejected the request as \"free tier, limit 0\". If billing is already on (Tier 1), wait a few minutes or tap Change and try another model.</string>
+    <string name="ai_badge_popular">MOST POPULAR</string>
+    <string name="ai_badge_best">BEST VALUE</string>
+    <string name="ai_welcome">Welcome! 1 free AI edit credit added.</string>
+    <string name="ai_login_gift">Sign in with Google and get 1 free AI edit.</string>
 </resources>

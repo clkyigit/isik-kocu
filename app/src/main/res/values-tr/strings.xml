@@ -330,4 +330,8 @@
     <string name="ai_personal_failed">Düzenleme yapılamadı: %1$s</string>
     <string name="ai_personal_model">Model (ücretli anahtarla kota hatası alırsan başka birini dene)</string>
     <string name="ai_personal_quota">Google isteği \"ücretsiz katman, limit 0\" diye reddetti. Faturalandırma açıksa (Tier 1) birkaç dakika bekle ya da Değiştir\'e basıp başka bir model dene.</string>
+    <string name="ai_badge_popular">EN POPÜLER</string>
+    <string name="ai_badge_best">EN AVANTAJLI</string>
+    <string name="ai_welcome">Hoş geldin! 1 ücretsiz YZ düzenleme kredisi eklendi.</string>
+    <string name="ai_login_gift">Google ile giriş yap, 1 YZ düzenleme hediye.</string>
 </resources>

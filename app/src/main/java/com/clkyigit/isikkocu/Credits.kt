@@ -23,12 +23,14 @@ import kotlinx.coroutines.launch
  * Giriş yapılmamışsa satın alma bekletilir; girişten sonra işlenir.
  */
 object Credits {
-    data class Pack(val id: String, val amount: Int)
+    /** badge: 0 yok, 1 "En popüler", 2 "En avantajlı" */
+    data class Pack(val id: String, val amount: Int, val badge: Int = 0)
 
     val packs = listOf(
+        Pack("nayspic_credits_3", 3),
         Pack("nayspic_credits_10", 10),
-        Pack("nayspic_credits_30", 30),
-        Pack("nayspic_credits_100", 100)
+        Pack("nayspic_credits_30", 30, badge = 1),
+        Pack("nayspic_credits_100", 100, badge = 2)
     )
     private val ids = packs.map { it.id }.toSet()
 

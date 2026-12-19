@@ -47,12 +47,15 @@ Bu adımlardan sonra sistem kendi kendine çalışır. Kullanıcı kredi satın 
 
 1. **Para kazanma → Uygulama içi ürünler** bölümünde şu ürünleri oluştur ve etkinleştir:
 
-   | Ürün kimliği | Kredi | Önerilen fiyat |
-   |---|---|---|
-   | `nayspic_credits_10` | 10 | 49,99 TL |
-   | `nayspic_credits_30` | 30 | 129,99 TL |
-   | `nayspic_credits_100` | 100 | 349,99 TL |
-   | `nayspic_pro` | Pro + 10 hediye kredi | (Pro fiyatın) |
+   | Ürün kimliği | Ad | Türkiye | Diğer ülkeler |
+   |---|---|---|---|
+   | `nayspic_pro` | NaysPic Pro (+10 YZ kredisi) | 149,99 TL (ilk ay 99,99 TL) | 4,99 $ |
+   | `nayspic_credits_3` | 3 YZ kredisi | 29,99 TL | 0,99 $ |
+   | `nayspic_credits_10` | 10 YZ kredisi | 79,99 TL | 2,99 $ |
+   | `nayspic_credits_30` | 30 YZ kredisi | 199,99 TL | 6,99 $ |
+   | `nayspic_credits_100` | 100 YZ kredisi | 549,99 TL | 19,99 $ |
+
+   Google ile ilk kez giriş yapan her kullanıcıya otomatik olarak **1 deneme kredisi** verilir. Bunun için ayrıca bir şey yapman gerekmez.
 
 2. **Uygulama içeriği → Veri güvenliği** formunu güncelle:
    - Veri toplanıyor: **Evet**. Aktarım sırasında şifreleniyor: **Evet**. Kullanıcı silme isteyebilir: **Evet**.

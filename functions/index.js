@@ -25,6 +25,7 @@ const MODEL_LOCATION = defineString("MODEL_LOCATION", { default: "global" });
 
 /** Play ürün kimliği -> verilen kredi. nayspic_pro tek seferlik hediye kredidir. */
 const PRODUCTS = {
+  nayspic_credits_3: 3,
   nayspic_credits_10: 10,
   nayspic_credits_30: 30,
   nayspic_credits_100: 100,
@@ -62,9 +63,24 @@ async function credits(uid) {
   return (s.exists && s.get("credits")) || 0;
 }
 
+/** Yeni hesaba bir kez verilen deneme kredisi */
+const WELCOME_CREDITS = 1;
+
 exports.balance = onCall(OPTS, async (req) => {
   const uid = uidOf(req);
-  return { credits: await credits(uid) };
+  const ref = db.doc(`users/${uid}`);
+  // İlk girişte hoş geldin kredisi (hesap başına bir kez)
+  const welcome = await db.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    if (s.exists) return false;
+    t.set(ref, {
+      credits: WELCOME_CREDITS,
+      welcomeGiven: true,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return true;
+  });
+  return { credits: await credits(uid), welcome };
 });
 
 exports.aiEdit = onCall(OPTS, async (req) => {

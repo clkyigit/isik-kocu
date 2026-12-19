@@ -59,6 +59,8 @@ object Cloud {
         private set
     var credits by mutableStateOf<Int?>(null)
         private set
+    /** İlk girişte hoş geldin kredisi verildiyse true (bir kez gösterilir) */
+    var welcome by mutableStateOf(false)
 
     private var appCtx: Context? = null
 
@@ -129,8 +131,11 @@ object Cloud {
 
     suspend fun refreshBalance() {
         if (!signedIn) return
-        runCatching { (call("balance", emptyMap())["credits"] as? Number)?.toInt() }
-            .onSuccess { credits = it }
+        runCatching { call("balance", emptyMap()) }
+            .onSuccess { r ->
+                (r["credits"] as? Number)?.toInt()?.let { credits = it }
+                if (r["welcome"] == true) welcome = true
+            }
     }
 
     /** Satın almayı sunucuda doğrulatır; başarılıysa true (tüketilebilir). */
