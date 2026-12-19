@@ -49,7 +49,8 @@ object Pro {
     var price by mutableStateOf<String?>(null)
         private set
 
-    private var client: BillingClient? = null
+    internal var client: BillingClient? = null
+        private set
     private var details: ProductDetails? = null
     private var prefs: SharedPreferences? = null
     private val main = Handler(Looper.getMainLooper())
@@ -77,6 +78,7 @@ object Pro {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     refresh()
                     loadDetails()
+                    Credits.loadDetails()
                 } else Log.w("NaysPicPro", "Billing kurulamadı: ${result.debugMessage}")
             }
 
@@ -96,6 +98,7 @@ object Pro {
     }
 
     private fun handle(list: List<Purchase>, authoritative: Boolean) {
+        Credits.onPurchases(list)
         val mine = list.filter { PRODUCT_ID in it.products && it.purchaseState == Purchase.PurchaseState.PURCHASED }
         mine.filter { !it.isAcknowledged }.forEach { p ->
             client?.acknowledgePurchase(
@@ -158,7 +161,7 @@ fun ProDialog(onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 listOf(
                     R.string.pro_f1, R.string.pro_f2, R.string.pro_f3,
-                    R.string.pro_f4, R.string.pro_f5, R.string.pro_f6, R.string.pro_f7
+                    R.string.pro_f4, R.string.pro_f5, R.string.pro_f6, R.string.pro_f7, R.string.pro_f8
                 ).forEach { Text("✓ " + stringResource(it), fontSize = 15.sp) }
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.pro_once), fontSize = 13.sp)

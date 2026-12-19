@@ -1,0 +1,25 @@
+name: Sunucu fonksiyonlarını yayınla
+
+# Elle çalıştırılır: Actions -> "Sunucu fonksiyonlarını yayınla" -> Run workflow
+# Gerekenler (repo Settings -> Secrets and variables -> Actions):
+#   secret  FIREBASE_SERVICE_ACCOUNT : Firebase hizmet hesabı anahtarı (JSON)
+#   variable FIREBASE_PROJECT_ID     : Firebase proje kimliği
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Bağımlılıklar
+        run: npm install --prefix functions
+      - name: Kimlik
+        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+      - name: Yayınla
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@latest deploy --only functions,firestore:rules --project "${{ vars.FIREBASE_PROJECT_ID }}" --non-interactive --force

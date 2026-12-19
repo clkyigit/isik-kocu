@@ -165,6 +165,7 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
     var autoFix by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
     var shape by remember { mutableStateOf(ShapeParams()) }
+    var aiOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
 
     val b0 = base
@@ -215,6 +216,22 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
         }
     }
 
+    if (aiOpen) {
+        AiScreen(
+            prepare = {
+                val full = decodeScaled(context, uri, 4000) ?: return@AiScreen null
+                val o = orient(full, quarter, flip)
+                if (o !== full) full.recycle()
+                val c = cropOf(o, crop)
+                if (c !== o) o.recycle()
+                c
+            },
+            onClose = { aiOpen = false },
+            onSaved = onSaved
+        )
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
@@ -258,11 +275,13 @@ fun EditorScreen(uri: Uri, onCancel: () -> Unit, onSaved: () -> Unit, onPro: () 
         Row(
             Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {
             Chip("✂ " + stringResource(R.string.ed_crop), active = tab == 0) { tab = 0 }
             Chip("🎚 " + stringResource(R.string.ed_adjust), active = tab == 1) { tab = 1 }
+            Chip("✨ " + stringResource(R.string.ai_short), active = false) { aiOpen = true }
             Chip("🧍 " + stringResource(R.string.ed_shape) + if (!Pro.isPro) " 🔒" else "", active = tab == 2) {
                 if (Pro.isPro) tab = 2 else onPro()
             }

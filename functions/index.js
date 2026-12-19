@@ -1,0 +1,174 @@
+/**
+ * NaysPic — kredili yapay zekâ düzenleme sunucusu (Firebase Cloud Functions v2).
+ *
+ * aiEdit        : 1 kredi düşer, seçilen kişinin bulunduğu kırpılmış bölgeyi Gemini ile düzenler.
+ *                 Başarısız olursa kredi iade edilir.
+ * redeem        : Play satın alımını Google Play Developer API ile doğrular, krediyi ekler (her satın alma bir kez).
+ * balance       : Kredi bakiyesini döndürür.
+ * report        : Uygunsuz sonuç bildirimi (Play yapay zekâ içerik politikası).
+ * deleteAccount : Hesabı ve kredi kaydını siler.
+ *
+ * Tüm çağrılar App Check (Play Integrity) ve Google ile giriş gerektirir.
+ * Gemini, projenin kendi hizmet hesabıyla Vertex AI üzerinden çağrılır; API anahtarı gerekmez.
+ */
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { defineString } = require("firebase-functions/params");
+const admin = require("firebase-admin");
+const crypto = require("crypto");
+
+admin.initializeApp();
+const db = admin.firestore();
+
+const PACKAGE = "com.clkyigit.nayspic";
+const IMAGE_MODEL = defineString("IMAGE_MODEL", { default: "gemini-3.1-flash-image" });
+const MODEL_LOCATION = defineString("MODEL_LOCATION", { default: "global" });
+
+/** Play ürün kimliği -> verilen kredi. nayspic_pro tek seferlik hediye kredidir. */
+const PRODUCTS = {
+  nayspic_credits_10: 10,
+  nayspic_credits_30: 30,
+  nayspic_credits_100: 100,
+  nayspic_pro: 10,
+};
+
+const EFFECTS = {
+  slim: "Make this person look slimmer, with less body fat",
+  full: "Make this person look heavier and fuller-bodied",
+  muscular: "Make this person look more muscular and athletic, with defined muscles",
+  tall: "Make this person look taller, with longer legs",
+  short: "Make this person look shorter",
+};
+const STRENGTH = {
+  light: "subtly (about 5-8 percent)",
+  medium: "noticeably but still realistically (about 12-15 percent)",
+};
+
+const OPTS = {
+  region: "europe-west1",
+  enforceAppCheck: true,
+  memory: "1GiB",
+  timeoutSeconds: 120,
+  maxInstances: 20,
+};
+
+function uidOf(req) {
+  const uid = req.auth && req.auth.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "login-required");
+  return uid;
+}
+
+async function credits(uid) {
+  const s = await db.doc(`users/${uid}`).get();
+  return (s.exists && s.get("credits")) || 0;
+}
+
+exports.balance = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  return { credits: await credits(uid) };
+});
+
+exports.aiEdit = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  const { image, effect, strength } = req.data || {};
+  if (typeof image !== "string" || image.length < 1000 || image.length > 8_000_000) {
+    throw new HttpsError("invalid-argument", "image");
+  }
+  if (!EFFECTS[effect] || !STRENGTH[strength]) throw new HttpsError("invalid-argument", "effect");
+
+  const ref = db.doc(`users/${uid}`);
+  // Krediyi ayır
+  await db.runTransaction(async (t) => {
+    const s = await t.get(ref);
+    const c = (s.exists && s.get("credits")) || 0;
+    if (c < 1) throw new HttpsError("failed-precondition", "no-credits");
+    t.set(ref, { credits: c - 1, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+  });
+
+  const prompt =
+    `Edit this photo. ${EFFECTS[effect]}, ${STRENGTH[strength]}. ` +
+    "Only change the body shape of the main person in the center of the image. " +
+    "Keep their face, identity, skin tone, hair, clothing, pose and expression the same. " +
+    "Do not change any other person. Keep the background, lighting, colors, framing, " +
+    "image size and aspect ratio exactly the same. Photorealistic result.";
+
+  try {
+    const { GoogleGenAI } = await import("@google/genai");
+    const ai = new GoogleGenAI({
+      vertexai: true,
+      project: process.env.GCLOUD_PROJECT,
+      location: MODEL_LOCATION.value(),
+    });
+    const res = await ai.models.generateContent({
+      model: IMAGE_MODEL.value(),
+      contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: image } }, { text: prompt }] }],
+      config: { responseModalities: ["IMAGE"] },
+    });
+    const parts = (res.candidates && res.candidates[0] && res.candidates[0].content && res.candidates[0].content.parts) || [];
+    const img = parts.find((p) => p.inlineData && p.inlineData.data);
+    if (!img) throw new HttpsError("aborted", "no-image");
+
+    await db.collection("usage").add({
+      uid, effect, strength, at: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    return { image: img.inlineData.data, mime: img.inlineData.mimeType || "image/png", credits: await credits(uid) };
+  } catch (e) {
+    // Başarısız düzenleme: krediyi iade et
+    await ref.set({ credits: admin.firestore.FieldValue.increment(1) }, { merge: true });
+    console.error("aiEdit failed", e);
+    if (e instanceof HttpsError) throw e;
+    throw new HttpsError("internal", "edit-failed");
+  }
+});
+
+exports.redeem = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  const { productId, token } = req.data || {};
+  if (!PRODUCTS[productId] || typeof token !== "string" || token.length < 10) {
+    throw new HttpsError("invalid-argument", "product");
+  }
+
+  const { google } = require("googleapis");
+  const auth = new google.auth.GoogleAuth({ scopes: ["https://www.googleapis.com/auth/androidpublisher"] });
+  const publisher = google.androidpublisher({ version: "v3", auth });
+  let purchase;
+  try {
+    purchase = (await publisher.purchases.products.get({ packageName: PACKAGE, productId, token })).data;
+  } catch (e) {
+    console.error("verify failed", e.message);
+    throw new HttpsError("permission-denied", "verify-failed");
+  }
+  if (purchase.purchaseState !== 0) throw new HttpsError("failed-precondition", "not-purchased");
+
+  const tokenId = crypto.createHash("sha256").update(token).digest("hex");
+  const tokRef = db.doc(`tokens/${tokenId}`);
+  const ref = db.doc(`users/${uid}`);
+  const granted = await db.runTransaction(async (t) => {
+    const tok = await t.get(tokRef);
+    if (tok.exists) return false; // bu satın alma daha önce kullanıldı
+    const s = await t.get(ref);
+    const c = (s.exists && s.get("credits")) || 0;
+    t.set(tokRef, { uid, productId, at: admin.firestore.FieldValue.serverTimestamp() });
+    t.set(ref, { credits: c + PRODUCTS[productId], updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
+    return true;
+  });
+  return { granted, credits: await credits(uid) };
+});
+
+exports.report = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  const { reason, effect } = req.data || {};
+  await db.collection("reports").add({
+    uid,
+    reason: String(reason || "").slice(0, 500),
+    effect: String(effect || "").slice(0, 20),
+    at: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  return { ok: true };
+});
+
+exports.deleteAccount = onCall(OPTS, async (req) => {
+  const uid = uidOf(req);
+  await db.doc(`users/${uid}`).delete().catch(() => {});
+  await admin.auth().deleteUser(uid).catch(() => {});
+  return { ok: true };
+});

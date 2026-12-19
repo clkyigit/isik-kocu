@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Firebase (YZ düzenleme) yalnızca google-services.json eklendiğinde etkinleşir.
+// Dosya yoksa uygulama yine derlenir; YZ düzenleme "kullanılamıyor" görünür.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.clkyigit.isikkocu"
     compileSdk = 36
@@ -52,4 +58,17 @@ dependencies {
 
     // Pro: tek seferlik satın alma
     implementation("com.android.billingclient:billing-ktx:8.3.0")
+
+    // YZ düzenleme: Firebase (giriş, App Check, sunucu fonksiyonları)
+    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("com.google.firebase:firebase-functions")
+    implementation("com.google.firebase:firebase-appcheck-playintegrity")
+    debugImplementation("com.google.firebase:firebase-appcheck-debug")
+    // Google ile giriş (Credential Manager)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    // Kişi seçimi: cihaz üzerinde özne (kişi) maskeleme
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
 }
