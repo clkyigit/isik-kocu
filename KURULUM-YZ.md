@@ -1,0 +1,75 @@
+# NaysPic — YZ düzenleme kurulumu (bir kez yapılır)
+
+Bu adımlardan sonra sistem kendi kendine çalışır. Kullanıcı kredi satın alır, Play satın almayı doğrular, sunucu krediyi ekler. Her düzenlemede 1 kredi düşülür, düzenleme başarısız olursa kredi iade edilir. Senin elle yapman gereken bir şey kalmaz. Google'ın yapay zekâ ücreti senin Firebase faturana yansır, kredi satışları da bu ücreti karşılar.
+
+## A. Firebase projesi
+
+1. https://console.firebase.google.com adresinden **Proje ekle** → ad: `NaysPic` (Google Analytics'i kapatabilirsin).
+2. **Blaze planına geç** (sol altta "Yükselt"). Ardından Google Cloud → Faturalandırma → **Bütçeler ve uyarılar** bölümünden aylık bir bütçe ve uyarı koy (ör. 20 $).
+3. **Authentication → Başlayın → Oturum açma yöntemi → Google → Etkinleştir** (destek e-postası: kendi adresin).
+4. **Firestore Database → Veritabanı oluştur** → *Üretim modu* → konum `eur3 (europe-west)`.
+5. **Proje ayarları → Uygulamalarınız → Android simgesi**:
+   - Paket adı: `com.clkyigit.nayspic`
+   - **SHA-1 ve SHA-256** parmak izlerini ekle (ikisini de, iki anahtar için):
+     - *Yükleme anahtarı:* bilgisayarda `keytool -list -v -keystore guzelfoto.jks -alias <alias>`
+     - *Play imzalama anahtarı:* Play Console → **Test ve yayınla → Uygulama bütünlüğü → Uygulama imzalama** → "Uygulama imzalama anahtarı sertifikası"
+   - **google-services.json** dosyasını indir. Google girişini etkinleştirdikten *sonra* indirmen gerekiyor.
+6. **App Check → Uygulamalar → NaysPic → Play Integrity → Kaydet**.
+7. Google Cloud Console'da (https://console.cloud.google.com, aynı proje seçili) şu iki API'yi **Etkinleştir**:
+   - **Vertex AI API**
+   - **Google Play Android Developer API**
+
+## B. Play satın alma doğrulama izni
+
+1. Google Cloud → **IAM ve yönetici → Hizmet hesapları** bölümünde `…-compute@developer.gserviceaccount.com` adresini kopyala.
+2. Play Console → **Kullanıcılar ve izinler → Yeni kullanıcıları davet et** → bu adresi yapıştır.
+   - Uygulama izinleri → NaysPic → **Finansal verileri görüntüleme** ve **Siparişleri ve abonelikleri yönetme** → Davet et.
+
+## C. Sunucu fonksiyonlarını yayınla (bilgisayardan, bir kez)
+
+1. https://nodejs.org adresinden Node.js'in LTS sürümünü kur.
+2. Proje klasöründe (ör. `C:\Projeler\NaysPic`) bir komut penceresi aç:
+   ```
+   npm install -g firebase-tools
+   firebase login
+   npm install --prefix functions
+   firebase deploy --only functions,firestore:rules --project <PROJE-KIMLIGI>
+   ```
+   Proje kimliği Firebase'de Proje ayarları → **Proje kimliği** satırında yazar.
+
+## D. Uygulamayı derle
+
+1. İndirdiğin `google-services.json` dosyasını `C:\Projeler\NaysPic\app\` klasörüne koy.
+   Aynı dosyayı GitHub'da `app/google-services.json` olarak da yüklersen test APK'ları da YZ özelliğiyle derlenir.
+2. Android Studio → Gradle sync → **Build → Generate Signed App Bundle** (sürüm 1.2, sürüm kodu 4).
+
+## E. Play Console
+
+1. **Para kazanma → Uygulama içi ürünler** bölümünde şu ürünleri oluştur ve etkinleştir:
+
+   | Ürün kimliği | Kredi | Önerilen fiyat |
+   |---|---|---|
+   | `nayspic_credits_10` | 10 | 49,99 TL |
+   | `nayspic_credits_30` | 30 | 129,99 TL |
+   | `nayspic_credits_100` | 100 | 349,99 TL |
+   | `nayspic_pro` | Pro + 10 hediye kredi | (Pro fiyatın) |
+
+2. **Uygulama içeriği → Veri güvenliği** formunu güncelle:
+   - Veri toplanıyor: **Evet**. Aktarım sırasında şifreleniyor: **Evet**. Kullanıcı silme isteyebilir: **Evet**.
+   - **Kişisel bilgiler → E-posta adresi** ve **Kullanıcı kimlikleri:** toplanıyor, isteğe bağlı; amaç: *Hesap yönetimi*.
+   - **Fotoğraflar:** toplanıyor, *geçici olarak işleniyor*, isteğe bağlı; amaç: *Uygulama işlevselliği*.
+   - **Finansal bilgiler → Satın alma geçmişi:** toplanıyor; amaç: *Uygulama işlevselliği*.
+   - Hesap silme bağlantısı: `https://clkyigit.github.io/isik-kocu/delete-account.html`
+3. **Uygulama erişimi:** "Tüm özellikler kısıtlamasız kullanılabilir. YZ düzenleme herhangi bir Google hesabıyla giriş ve kredi gerektirir."
+4. **İçerik derecelendirmesi** anketinde yapay zekâ ile içerik üretimi sorusu çıkarsa **Evet** de. Uygulama içinde bildirme düğmesi var.
+5. **Ayarlar → Lisans testi** bölümüne kendi Gmail adresini ekle. Krediyi ücret ödemeden test edebilirsin.
+
+## Test APK'sında (debug) App Check
+
+Test sürümü App Check için "debug" anahtarı kullanır. Bu anahtarı kaydetmek için:
+
+1. Uygulamayı Android Studio'dan çalıştır.
+2. Logcat'te `DebugAppCheckProvider` ara ve çıkan gizli anahtarı kopyala.
+3. Firebase → **App Check → Uygulamalar → ⋮ → Hata ayıklama jetonlarını yönet** bölümüne ekle.
+
+Play'den indirilen sürümde bu adım gerekmez.
