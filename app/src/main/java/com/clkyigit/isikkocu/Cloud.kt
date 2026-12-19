@@ -66,9 +66,9 @@ object Cloud {
 
     /** Test APK: App Check hata ayıklama jetonu (Firebase > App Check > Hata ayıklama jetonları'na eklenir) */
     var debugToken by mutableStateOf<String?>(null)
+        private set
     /** Test sürümünde son sunucu hatası (tanı için). */
     var lastError by mutableStateOf<String?>(null)
-        private set
 
     private fun prepareDebugToken(context: Context): String {
         val app = FirebaseApp.getInstance()
